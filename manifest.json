@@ -9,19 +9,19 @@
       "source": "skill/beautiful-mind/SKILL.md",
       "sha256": "660ebec6bb20f98b2709e4e7f01b52f896d795acfe4dd4886eec4be33babc6c6",
       "project_destination": ".agents/skills/beautiful-mind/SKILL.md",
-      "global_destination": "AGENTS_HOME:skills/beautiful-mind/SKILL.md"
+      "global_destination": "USER_HOME:.agents/skills/beautiful-mind/SKILL.md"
     },
     {
       "source": "skill/beautiful-mind/references/agents.md",
       "sha256": "f0fc3af6ca7e97ee973e5a70a866e1a3500674a3de81bc4eca2cfe46c73d0e27",
       "project_destination": ".agents/skills/beautiful-mind/references/agents.md",
-      "global_destination": "AGENTS_HOME:skills/beautiful-mind/references/agents.md"
+      "global_destination": "USER_HOME:.agents/skills/beautiful-mind/references/agents.md"
     },
     {
       "source": "skill/beautiful-mind/references/capabilities.md",
       "sha256": "18c05cb70524be082dade16d40c4545413f94f14391f2158269461c5b888bca3",
       "project_destination": ".agents/skills/beautiful-mind/references/capabilities.md",
-      "global_destination": "AGENTS_HOME:skills/beautiful-mind/references/capabilities.md"
+      "global_destination": "USER_HOME:.agents/skills/beautiful-mind/references/capabilities.md"
     },
     {
       "source": "agents/alan-mathison-turing-implementador.toml",

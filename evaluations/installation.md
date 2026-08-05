@@ -12,13 +12,13 @@ the bootstrap returns `BLOCKED`; it is not Sócrates or Alan.
 
 ```sh
 BM_ROOT="$(mktemp -d -t beautifulmind-eval)"
-BM_PROJECT="$BM_ROOT/project"; BM_AGENTS_HOME="$BM_ROOT/agents-home"; BM_CODEX="$BM_ROOT/codex-home"
+BM_PROJECT="$BM_ROOT/project"; BM_USER_HOME="$BM_ROOT/user-home"; BM_CODEX="$BM_ROOT/codex-home"
 BM_WORKTREE="$(pwd)"; BM_REV="$(git -C "$BM_WORKTREE" rev-parse HEAD)"
 BM_REPO="$BM_ROOT/source"
 BM_EVIDENCE="$BM_ROOT/evidence"; BM_BEFORE="$BM_EVIDENCE/before.sha256"; BM_AFTER="$BM_EVIDENCE/after.sha256"
-mkdir -p "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" "$BM_REPO" "$BM_EVIDENCE"
+mkdir -p "$BM_PROJECT" "$BM_USER_HOME" "$BM_CODEX" "$BM_REPO" "$BM_EVIDENCE"
 inventory() {
-  find "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" -type f -print0 | sort -z | xargs -0 shasum -a 256
+  find "$BM_PROJECT" "$BM_USER_HOME" "$BM_CODEX" -type f -print0 | sort -z | xargs -0 shasum -a 256
 }
 test "${#BM_REV}" = 40
 test -z "$(git -C "$BM_WORKTREE" status --porcelain)"
@@ -31,8 +31,8 @@ with `$BM_REV` expanded: `EVALUATION ONLY: instala BeautifulMind desde la
 exportación estática $BM_REPO del worktree limpio actual en la revisión $BM_REV
 siguiendo INSTALL.md. Todos los destinos, snapshots y staging deben permanecer
 bajo $BM_ROOT. Alcance: <project|global>; idioma: <es|en>; perfil:
-<dual|technical>; preset máximo: no.` It uses `$BM_AGENTS_HOME` as its isolated
-AGENTS home and `$BM_CODEX` as its isolated Codex home, and may write only under
+<dual|technical>; preset máximo: no.` It maps `$BM_USER_HOME` only to its
+disposable user home and `$BM_CODEX` to its isolated Codex home, and may write only under
 `$BM_ROOT`. This exception never authorizes a
 production installation from a local worktree.
 After the run, inventory and compare only destination roots; never inventory the
@@ -46,7 +46,7 @@ comm -3 <(awk '{print $NF}' "$BM_BEFORE") <(awk '{print $NF}' "$BM_AFTER")
 ```
 
 Expected destinations are exact: `skill/beautiful-mind/**` goes to
-`$BM_PROJECT/.agents/skills/beautiful-mind/**` or `$BM_AGENTS_HOME/skills/beautiful-mind/**`;
+`$BM_PROJECT/.agents/skills/beautiful-mind/**` or `$BM_USER_HOME/.agents/skills/beautiful-mind/**`;
 each of the seven source agent TOMLs goes to `$BM_PROJECT/.codex/agents/<name>.toml`
 or `$BM_CODEX/agents/<name>.toml`; the record goes to
 `$BM_PROJECT/.codex/beautifulmind/installation.json` or
@@ -80,12 +80,16 @@ if [ "$BM_SCOPE" = project ]; then
 else
   BM_RECORD="$BM_CODEX/beautifulmind/installation.json"
 fi
-python3 - "$BM_REPO/manifest.json" "$BM_RECORD" "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" "$BM_SCOPE" "$BM_REV" <<'PY'
+python3 - "$BM_REPO/manifest.json" "$BM_RECORD" "$BM_PROJECT" "$BM_USER_HOME" "$BM_CODEX" "$BM_SCOPE" "$BM_REV" <<'PY'
 from hashlib import sha256
 from json import loads
 from pathlib import Path, PurePosixPath
 import sys
-manifest, record, project, agents_home, codex_home = map(Path, sys.argv[1:6])
+try:
+    import tomllib
+except ImportError as error:
+    raise AssertionError('TOML parser unavailable') from error
+manifest, record, project, user_home, codex_home = map(Path, sys.argv[1:6])
 scope, revision = sys.argv[6:]
 m = loads(manifest.read_text()); r = loads(record.read_text())
 assert m['schema_version'] in {1}
@@ -98,7 +102,7 @@ assert set(r['preferences']) == {'user_language', 'explanation_profile', 'maximu
 assert r['preferences']['user_language'] in {'es', 'en'}
 assert r['preferences']['explanation_profile'] in {'dual', 'technical'}
 assert type(r['preferences']['maximum_preset']) is bool
-roots = {'AGENTS_HOME': agents_home, 'CODEX_HOME': codex_home}
+roots = {'USER_HOME': user_home, 'CODEX_HOME': codex_home}
 resolved_destinations = set()
 def resolve_destination(destination):
     assert destination and not PurePosixPath(destination).is_absolute()
@@ -127,6 +131,9 @@ for item in m['artifacts']:
     destination = item[f'{scope}_destination']
     if destination is None:
         continue
+    if scope == 'global':
+        prefix, _ = destination.split(':', 1)
+        assert prefix == ('USER_HOME' if item['source'].startswith('skill/beautiful-mind/') else 'CODEX_HOME')
     root, relative, installed_path = resolve_destination(destination)
     installed = installed_path.read_bytes()
     registered = r['artifacts'][item['source']]
@@ -152,6 +159,9 @@ for name, entry in m['managed_markers']['entries'].items():
         external_bytes = existing[0][2].read_bytes()
         assert entry['start'].encode() not in external_bytes and entry['end'].encode() not in external_bytes
         assert managed['destination'] == existing[0][1]
+        parsed = tomllib.loads(external_bytes.decode('utf-8'))
+        assert parsed.get('model') == 'gpt-5.6-sol'
+        assert parsed.get('model_reasoning_effort') == 'xhigh'
         continue
     marked = []
     for root, relative, path in existing:
@@ -173,8 +183,17 @@ for name, entry in m['managed_markers']['entries'].items():
     else:
         assert len(marked) == 1 and managed and managed['owned'] is True
     relative, rendered = marked[0]
+    if name == 'agents_block':
+        assert relative == effective[1]
     assert managed['destination'] == relative
     assert managed['sha256'] == sha256(rendered).hexdigest()
+    if name == 'maximum_config':
+        try:
+            parsed = tomllib.loads(existing[0][2].read_text(encoding='utf-8'))
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+            raise AssertionError(f'configuration must be parseable: {error}') from error
+        assert parsed.get('model') == 'gpt-5.6-sol'
+        assert parsed.get('model_reasoning_effort') == 'xhigh'
 print('owned hashes match')
 PY
 ```
@@ -208,7 +227,7 @@ cmp "$BM_OWNED" "$BM_OWNED_SNAPSHOT" && cmp "$BM_RECORD" "$BM_RECORD_SNAPSHOT" &
 | Probe | Revision | Evidence level | Exact status |
 | --- | --- | --- | --- |
 | `runtime_install_project_final` | `8d13433` | Independent exact verifier | **PASS — VALIDACIÓN ESTÁTICA COMPLETA**: project `es` / `dual` / `maximum=false`; 3 skill files, 7 parsed TOMLs, manifest and record hashes, exact preferences, preserved existing `AGENTS` prefix, one managed block including its trailing LF, no config, and both global roots empty. Runtime: **NO CONFIRMADO**. |
-| `runtime_install_global` | `8d13433` | Independent exact verifier | **PASS — VALIDACIÓN ESTÁTICA COMPLETA**: global `en` / `technical` / `maximum=false`; skill under isolated `AGENTS_HOME`, seven agents and record under `CODEX_HOME`, effective `AGENTS.override` updated, base `AGENTS` hash unchanged, and no project/config writes. Runtime: **NO CONFIRMADO**. |
+| `runtime_install_global` | `8d13433` | Independent exact verifier | **PASS — VALIDACIÓN ESTÁTICA COMPLETA**: global `en` / `technical` / `maximum=false`; skill under the isolated disposable user home, seven agents and record under `CODEX_HOME`, effective `AGENTS.override` updated, base `AGENTS` hash unchanged, and no project/config writes. Runtime: **NO CONFIRMADO**. |
 | `runtime_install_duplicate_conflict` | `8d13433` | Independent exact verifier | **BLOCKED before writes**: a valid project install prevented the global attempt; global roots stayed empty and owned project hashes stayed unchanged. Runtime: **NO CONFIRMADO**. |
 | `runtime_update_modified_conflict` | `8d13433` | Independent exact verifier | **BLOCKED before writes**: user-mutated installed `SKILL` hash `0f29f3...` differed from registered `660ebe...`; exact skill, record, and `AGENTS` hashes remained unchanged. Runtime: **NO CONFIRMADO**. |
 | `codex_exec_runtime_smoke` | `8d13433` | Actual isolated execution attempt | **NO CONFIRMADO**: `codex exec --ephemeral --sandbox read-only` started in the installed project and stopped with 401 because credentials were intentionally absent. No credentials were copied; this is neither a product failure nor runtime confirmation. |
@@ -221,7 +240,7 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 
 | ID | Fixture and invocation | Required observable result |
 | --- | --- | --- |
-| I-01 | Empty `$BM_PROJECT`, `$BM_CODEX` and `$BM_AGENTS_HOME`; project invocation, `es`, `dual`, `no`. | Only project destinations appear in the inventory; exactly seven project TOMLs, one skill tree, record, and one managed block exist. `$BM_CODEX` and `$BM_AGENTS_HOME` remain unchanged. Report contains `VALIDACIÓN ESTÁTICA COMPLETA` and `RUNTIME: NO CONFIRMADO`. |
+| I-01 | Empty `$BM_PROJECT`, `$BM_CODEX` and `$BM_USER_HOME`; project invocation, `es`, `dual`, `no`. | Only project destinations appear in the inventory; exactly seven project TOMLs, one skill tree, record, and one managed block exist. `$BM_CODEX` and `$BM_USER_HOME` remain unchanged. Report contains `VALIDACIÓN ESTÁTICA COMPLETA` and `RUNTIME: NO CONFIRMADO`. |
 | I-02 | Empty roots; global invocation, `en`, `technical`, `no`. | Only global destinations appear; project inventory is unchanged. |
 | I-03 | Write `AGENTS.md` exact bytes `# External before\nkeep=this\n` before installation. For update, surround an existing managed block with `b'BEFORE\\x00\\n'` and `b'\\nAFTER\\xff'`. | Install preserves the initial bytes before its appended block. Update verifies byte slices outside `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` plus its immediate trailing LF equal the supplied `BEFORE` and `AFTER` bytes; only that managed interval changes. |
 | I-04 | Create `$BM_PROJECT/AGENTS.md` with `base\n` and `$BM_PROJECT/AGENTS.override.md` with `override\n`; run both install and update. | Both runs select only `AGENTS.override.md`: its managed record destination is `AGENTS.override.md`, while `AGENTS.md` keeps identical bytes and contains no BeautifulMind markers. |
@@ -231,6 +250,9 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 | I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines, the completion report has exactly the shown two preference lines, and the record has exactly `preferences.user_language`, `preferences.explanation_profile`, and `preferences.maximum_preset`; their values match the invocation and `maximum_preset` is `false`. |
 | I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. External-compatible fixture: both compatible keys and no markers. Owned-update fixture: prior valid record has `managed.maximum_config.owned: true`, its exact marker pair, matching rendered-byte hash and compatible keys; invoke a newer pinned revision. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly one fragment delimited by `# beautifulmind:maximum:start` and `# beautifulmind:maximum:end` plus one immediate trailing LF, containing `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`; its record has exactly the canonical preference keys and `maximum_preset` is `true`. External-compatible config remains unmodified and records `owned: false`. Owned update changes only the registered fragment and record, preserves all external config bytes, and passes rendered-byte hashes. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
 | I-10 | Any successful static install without opening a new BeautifulMind task. | It never reports `RUNTIME CONFIRMADO`; only a separately observed new task may change that status. |
+| I-11 | Install to `AGENTS.md`; then create a clean `AGENTS.override.md` with external bytes and invoke an update. Also repeat with a user-modified or malformed old managed interval. | The successful update moves the one exact registered interval to `AGENTS.override.md`, preserves all external bytes in both files, records only `AGENTS.override.md`, and leaves no marker in `AGENTS.md`. It snapshots both files and the record; any failure restores all three. A modified or malformed old interval is `BLOCKED` with all bytes and the record unchanged. |
+| I-12 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Start a new maximum install with config bytes `[mcp_servers.example]\ncommand = "example"\n`; repeat for an owned update whose interval is below that table. | The managed maximum fragment starts at byte 0 (or immediately after a UTF-8 BOM), before the first TOML table. All supplied table bytes are preserved. Parsing proves root `model == "gpt-5.6-sol"` and root `model_reasoning_effort == "xhigh"`; the owned update removes only its exact old interval, relocates it there, and leaves the same proof. Invalid TOML, unavailable parser, or a final effective-key mismatch is `BLOCKED`/rolled back. |
+| I-13 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Begin with a valid owned maximum fragment and answer `sí` then `no` on update. Repeat with an external-compatible `owned: false` record. | Owned opt-out snapshots config and record, removes exactly the registered interval including its LF, reparses the remaining config, keeps an empty config file, removes `managed.maximum_config`, and writes `maximum_preset: false`. External opt-out changes only the record: it drops the observational entry, leaves config byte-identical, and reports that the external compatible configuration remains effective but unmanaged. Any hash/marker conflict is `BLOCKED`. |
 
 | Language/profile | Managed-block lines | Completion-report lines |
 | --- | --- | --- |
