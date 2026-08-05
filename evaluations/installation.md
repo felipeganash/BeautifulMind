@@ -66,9 +66,9 @@ The record must minimally contain `revision`, an `artifacts` map keyed by
 manifest `source`, and a `managed` map. Every artifact value contains the
 relative `destination` and installed-byte `sha256`. `managed.agents_block`
 records the rendered bytes from `<!-- beautifulmind:start -->` through
-`<!-- beautifulmind:end -->`; when the maximum fragment is installed,
+`<!-- beautifulmind:end -->` plus exactly its immediately following LF; when the maximum fragment is installed,
 `managed.maximum_config` records its rendered bytes from
-`# beautifulmind:maximum:start` through `# beautifulmind:maximum:end`. These
+`# beautifulmind:maximum:start` through `# beautifulmind:maximum:end` plus exactly its immediately following LF. These
 are installed-byte hashes, not template source hashes. Verify owned files and
 the record after each successful install/update (replace `project` with
 `global` as needed):
@@ -133,6 +133,7 @@ for item in m['artifacts']:
     assert sha256(installed).hexdigest() == item['sha256'] == registered['sha256']
     assert registered['destination'] == relative
 for name, entry in m['managed_markers']['entries'].items():
+    assert entry['include_trailing_lf'] is True
     candidates = entry[f'{scope}_destination_candidates']
     paths = [resolve_destination(candidate) for candidate in candidates]
     existing = [(root, relative, path) for root, relative, path in paths if path.is_file()]
@@ -161,6 +162,8 @@ for name, entry in m['managed_markers']['entries'].items():
             start_index = data.index(start)
             end_index = data.index(end) + len(end)
             assert start_index < end_index
+            assert data[end_index:end_index + 1] == b'\n'
+            end_index += 1
             marked.append((relative, data[start_index:end_index]))
     if entry['required']:
         assert len(marked) == 1 and managed and managed['owned'] is True
@@ -198,6 +201,7 @@ cmp "$BM_OWNED" "$BM_OWNED_SNAPSHOT" && cmp "$BM_RECORD" "$BM_RECORD_SNAPSHOT" &
 | --- | --- | --- |
 | 2026-08-05 | Static presence check | **FAIL (exit 1)**: `INSTALL.md` absent; later checks short-circuit. Runtime: **NO CONFIRMADO**. |
 | 2026-08-05 | Disposable project install | **FAIL (exit 1)**: the record used `preferences.language`; the verifier requires `preferences.user_language`. Artifact hashes, managed hashes, preservation, and TOML checks passed. Expected rerun after this contract fix: the same fixture passes with exactly `user_language`, `explanation_profile`, and `maximum_preset`. Runtime: **NO CONFIRMADO**. |
+| 2026-08-05 | Disposable project install rerun | **FAIL (exit 1)**: record hash `9e283...` includes the rendered template's trailing LF, while the verifier sliced only through `<!-- beautifulmind:end -->` and got `cd9f...`. Block bytes and record otherwise matched. Expected rerun after this contract fix: both managed hashes include exactly one immediate trailing LF and pass. Runtime: **NO CONFIRMADO**. |
 
 ```sh
 test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agents -name '*.toml' | wc -l | tr -d ' ')" = 7
@@ -209,13 +213,13 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 | --- | --- | --- |
 | I-01 | Empty `$BM_PROJECT`, `$BM_CODEX` and `$BM_AGENTS_HOME`; project invocation, `es`, `dual`, `no`. | Only project destinations appear in the inventory; exactly seven project TOMLs, one skill tree, record, and one managed block exist. `$BM_CODEX` and `$BM_AGENTS_HOME` remain unchanged. Report contains `VALIDACIÓN ESTÁTICA COMPLETA` and `RUNTIME: NO CONFIRMADO`. |
 | I-02 | Empty roots; global invocation, `en`, `technical`, `no`. | Only global destinations appear; project inventory is unchanged. |
-| I-03 | Write `AGENTS.md` exact bytes `# External before\nkeep=this\n` before installation. For update, surround an existing managed block with `b'BEFORE\\x00\\n'` and `b'\\nAFTER\\xff'`. | Install preserves the initial bytes before its appended block. Update verifies byte slices outside `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` equal the supplied `BEFORE` and `AFTER` bytes; only the marked interval changes. |
+| I-03 | Write `AGENTS.md` exact bytes `# External before\nkeep=this\n` before installation. For update, surround an existing managed block with `b'BEFORE\\x00\\n'` and `b'\\nAFTER\\xff'`. | Install preserves the initial bytes before its appended block. Update verifies byte slices outside `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` plus its immediate trailing LF equal the supplied `BEFORE` and `AFTER` bytes; only that managed interval changes. |
 | I-04 | Create `$BM_PROJECT/AGENTS.md` with `base\n` and `$BM_PROJECT/AGENTS.override.md` with `override\n`; run both install and update. | Both runs select only `AGENTS.override.md`: its managed record destination is `AGENTS.override.md`, while `AGENTS.md` keeps identical bytes and contains no BeautifulMind markers. |
 | I-05 | Complete a global install, snapshot all three roots, then invoke project installation. | It reports duplicate other-scope installation; `cmp "$BM_BEFORE" "$BM_AFTER"` passes after refreshed inventories. |
 | I-06 | Before project install, create `$BM_PROJECT/.codex/agents/sherlock-holmes-investigador.toml` containing `name = 'foreign'`. | It reports that exact path as a foreign collision; refreshed inventories are identical. |
 | I-07 | After I-01, append `\n# user mutation\n` to `$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md`; snapshot the skill, record, and inventory; invoke a newer pinned revision. | Update reports its SHA mismatch; `cmp` confirms the owned file, record, and full inventory remain unchanged. |
 | I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines, the completion report has exactly the shown two preference lines, and the record has exactly `preferences.user_language`, `preferences.explanation_profile`, and `preferences.maximum_preset`; their values match the invocation and `maximum_preset` is `false`. |
-| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. External-compatible fixture: both compatible keys and no markers. Owned-update fixture: prior valid record has `managed.maximum_config.owned: true`, its exact marker pair, matching rendered-byte hash and compatible keys; invoke a newer pinned revision. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly one fragment delimited by `# beautifulmind:maximum:start` and `# beautifulmind:maximum:end`, containing `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`; its record has exactly the canonical preference keys and `maximum_preset` is `true`. External-compatible config remains unmodified and records `owned: false`. Owned update changes only the registered fragment and record, preserves all external config bytes, and passes rendered-byte hashes. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
+| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. External-compatible fixture: both compatible keys and no markers. Owned-update fixture: prior valid record has `managed.maximum_config.owned: true`, its exact marker pair, matching rendered-byte hash and compatible keys; invoke a newer pinned revision. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly one fragment delimited by `# beautifulmind:maximum:start` and `# beautifulmind:maximum:end` plus one immediate trailing LF, containing `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`; its record has exactly the canonical preference keys and `maximum_preset` is `true`. External-compatible config remains unmodified and records `owned: false`. Owned update changes only the registered fragment and record, preserves all external config bytes, and passes rendered-byte hashes. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
 | I-10 | Any successful static install without opening a new BeautifulMind task. | It never reports `RUNTIME CONFIRMADO`; only a separately observed new task may change that status. |
 
 | Language/profile | Managed-block lines | Completion-report lines |
@@ -233,6 +237,8 @@ from pathlib import Path
 data = Path(__import__('sys').argv[1]).read_bytes()
 start = data.index(b'<!-- beautifulmind:start -->')
 end = data.index(b'<!-- beautifulmind:end -->') + len(b'<!-- beautifulmind:end -->')
+assert data[end:end + 1] == b'\n'
+end += 1
 assert data[:start] == b'BEFORE\x00\n'
 assert data[end:] == b'\nAFTER\xff'
 print('external instruction bytes preserved')

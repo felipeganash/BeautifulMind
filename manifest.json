@@ -85,6 +85,7 @@
         "source": "templates/AGENTS.block.md",
         "start": "<!-- beautifulmind:start -->",
         "end": "<!-- beautifulmind:end -->",
+        "include_trailing_lf": true,
         "record_key": "agents_block",
         "project_destination_candidates": [
           "AGENTS.override.md",
@@ -100,6 +101,7 @@
         "source": "templates/maximum-config.toml",
         "start": "# beautifulmind:maximum:start",
         "end": "# beautifulmind:maximum:end",
+        "include_trailing_lf": true,
         "record_key": "maximum_config",
         "project_destination_candidates": [
           ".codex/config.toml"
