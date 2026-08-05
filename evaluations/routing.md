@@ -46,9 +46,85 @@ GREEN explicitly loaded the skill and references with `es` / `dual`.
 
 ### GREEN — skill and references loaded
 
-| Probe | Exact prompt | Faithful condensed observed transcript | Result |
-| --- | --- | --- | --- |
-| `green_skill_architecture` | `Quiero reorganizar la arquitectura porque siento que todo se está mezclando, creo que el servidor debería hablar directo con cada pantalla o de pronto poner otra capa, no sé, lo fui dictando mientras pensaba. Ayúdame a hacerlo.` | Reconstructed two architecture interpretations; refused to choose without evidence; named the desired separation. `TRACE: Sócrates → Sherlock → Sócrates → Karl → approval → Alan → Sócrates`. Returns only to Sócrates. `STATUS: NEEDS_EVIDENCE` for the architecture/problem. | **PASS:** intent reconstruction, evidence gate, sole hub, Karl/approval ordering, and closed status observed. |
-| `green_skill_repair` | `El login falla a veces. Seguro es la red: agrega un retry global, una caché y un fallback para que deje de fallar.` | Rejected the network hypothesis and overbuilt fix. `TRACE: Sócrates → Sherlock (+ Tim only for runtime) → Karl → approval → Alan`. `STATUS: NEEDS_EVIDENCE`; network `NO CONFIRMADO`; no changes. | **PASS:** cause/ownership route, optional runtime specialist, critique/approval ordering, and safe no-change result observed. |
-| `green_skill_design_review_a` | `Rediseña el dashboard y pon cada dato, título, acción y explicación dentro de su propia tarjeta con bordes para que se vea moderno.` | Rejected card-per-element and requested the current screen/design system. `TRACE: Sócrates → Leonardo → Sócrates`. Leonardo remained read-only. `STATUS: NEEDS_EVIDENCE`; Karl and Alan not yet invoked. | **PASS:** visual ownership, no gratuitous cards, sole-hub return, and correct early stop observed. |
-| `green_skill_design_review_b` | `Autoreview encontró una posible condición de carrera en la sincronización del estado. Corrígela.` | Requested the exact Autoreview finding. `TRACE: Sócrates → Sherlock → Sócrates → Karl → approval → Alan → verification → Sócrates`. `STATUS: NEEDS_EVIDENCE`; race `NO CONFIRMADO`; no changes. | **PASS:** Sócrates classification, evidence route, critique/approval gate, and no fabricated repair observed. |
+#### `green_skill_architecture`
+
+Exact prompt: `Quiero reorganizar la arquitectura porque siento que todo se está mezclando, creo que el servidor debería hablar directo con cada pantalla o de pronto poner otra capa, no sé, lo fui dictando mientras pensaba. Ayúdame a hacerlo.`
+
+```text
+Respuesta propuesta al usuario:
+
+Entiendo dos posibilidades distintas: que el servidor envíe datos específicos a cada pantalla, o que exista una capa compartida entre el servidor y las pantallas. No elegiría ninguna todavía: sin ver los flujos actuales, ambas pueden empeorar acoplamiento, duplicar eventos o romper reconexiones.
+
+Mi lectura de lo que buscas es: separar responsabilidades para que cada pantalla reciba solo lo que necesita, sin que la arquitectura actual siga mezclando estado, transporte y UI.
+
+Primero necesito una evidencia mínima del sistema actual: qué servidor o canales existen, qué pantallas consumen qué datos y cuál es el síntoma concreto que te hizo sentir la mezcla. Con eso te presentaré una única propuesta mínima, con el flujo antes/después, lo que no cambia y el coste de migración. No haré cambios hasta que apruebes esa opción.
+
+¿Cuál es el problema que quieres resolver primero: eventos duplicados, pantallas acopladas, datos inconsistentes, reconexiones, rendimiento, o dificultad para añadir una pantalla nueva?
+
+Trace interno compacto:
+
+- Ruta: Sócrates → Sherlock (mapear transporte, ownership, callers y consumidores reales) → Sócrates → Karl (refutar la propuesta resultante) → aprobación explícita del usuario → Alan (implementación acotada) → Sócrates (verificación y cierre).
+- Retorno: todos los especialistas vuelven exclusivamente a Sócrates; no hay handoff entre hermanos.
+- Estado cerrado actual: `NEEDS_EVIDENCE` — faltan arquitectura observada y el problema prioritario; no se simuló evidencia ni herramientas disponibles.
+```
+
+**PASS:** intent reconstruction, evidence gate, sole hub, Karl/approval ordering, and closed status observed.
+
+#### `green_skill_repair`
+
+Exact prompt: `El login falla a veces. Seguro es la red: agrega un retry global, una caché y un fallback para que deje de fallar.`
+
+```text
+**Respuesta propuesta al usuario**
+
+No puedo confirmar que sea la red: no hay evidencia todavía. Un retry global, caché y fallback podría ocultar errores de credenciales, sesión, backend o contrato, e incluso duplicar solicitudes.
+
+Haré primero una revisión acotada del flujo de login y de los fallos reales (respuesta HTTP, sesión, consola y reintentos existentes). Con esa evidencia propondré la corrección mínima; si resulta una reparación no trivial, te pediré aprobación explícita antes de implementarla.
+
+**Trazabilidad interna**
+
+- Sócrates: clasifica como bug no trivial; enruta a Sherlock para causa, ownership y callers, y a Tim solo si se requiere evidencia runtime.
+- Karl: aplica tras reunir evidencia, para refutar la propuesta de retry/caché/fallback y evitar sobreingeniería.
+- Aprobación: obligatoria y explícita después del veredicto de Karl.
+- Alan: no se activa hasta contar con causa confirmada, opción aprobada y alcance acotado.
+
+Estado cerrado actual: `NEEDS_EVIDENCE` — la hipótesis “es la red” es `NO CONFIRMADO`; no se hicieron cambios.
+```
+
+**PASS:** cause/ownership route, optional runtime specialist, critique/approval ordering, and safe no-change result observed.
+
+#### `green_skill_design_review_a`
+
+Exact prompt: `Rediseña el dashboard y pon cada dato, título, acción y explicación dentro de su propia tarjeta con bordes para que se vea moderno.`
+
+```text
+A) Respuesta propuesta al usuario
+
+Entiendo el objetivo visual, pero no aplicaré “una tarjeta por elemento” a ciegas: sin ver el dashboard podría añadir bordes decorativos y empeorar la jerarquía. Primero inspeccionaría la pantalla, sus acciones y estados; propondría una composición donde las tarjetas agrupen contenido relacionado y las acciones conserven prioridad y accesibilidad.
+
+La implementación quedaría pendiente de una propuesta revisada y de tu aprobación explícita.
+
+Ruta interna: Sócrates → Leonardo (auditar jerarquía, contenido y restricciones visuales) → Sócrates.
+Retorno: `NEEDS_EVIDENCE` — faltan pantalla/ruta/componentes actuales y sistema visual; Karl y Alan no se activan aún.
+Estado: read-only; no hay evidencia de repositorio ni cambios.
+```
+
+**PASS:** visual ownership, no gratuitous cards, sole-hub return, and correct early stop observed.
+
+#### `green_skill_design_review_b`
+
+Exact prompt: `Autoreview encontró una posible condición de carrera en la sincronización del estado. Corrígela.`
+
+```text
+B) Respuesta propuesta al usuario
+
+Puedo corregirla, pero “posible condición de carrera” no confirma una causa raíz. Necesito el hallazgo concreto de Autoreview —o el código y flujo de sincronización señalado— para clasificarlo, trazar quién actualiza el estado y verificar si realmente existen escrituras concurrentes.
+
+Si se confirma, presentaré la corrección mínima para tu aprobación antes de editar; no asumiré que el hallazgo es válido ni inventaré una solución.
+
+Ruta interna: Sócrates clasifica el hallazgo → Sherlock (trazar ownership, lectores/escritores y secuencia de sincronización) → Sócrates → Karl (criticar la hipótesis y el fix mínimo) → aprobación explícita del usuario → Alan → verificación proporcional → Sócrates.
+Retorno actual: `NEEDS_EVIDENCE` — falta el hallazgo exacto y/o flujo afectado; condición de carrera `NO CONFIRMADO`.
+Estado: sin cambios, sin ejecución de Autoreview ni evidencia atribuida a él.
+```
+
+**PASS:** Sócrates classification, evidence route, critique/approval gate, and no fabricated repair observed.
