@@ -1,15 +1,100 @@
 # Installation acceptance contract
 
-Run each scenario with a fresh temporary Codex home and project fixture. Capture
-the resulting files, manifest record, and final bootstrap report.
+These are RED contracts. A fresh bootstrap follows `INSTALL.md` from the local
+verified source at its resolved 40-hex revision; it is not Sócrates or Alan.
+
+## Reproducible disposable fixture
+
+```sh
+BM_ROOT="$(mktemp -d -t beautifulmind-eval)"
+BM_PROJECT="$BM_ROOT/project"; BM_CODEX="$BM_ROOT/codex-home"
+BM_REPO="$(pwd)"; BM_REV="$(git -C "$BM_REPO" rev-parse HEAD)"
+BM_BEFORE="$(mktemp -t beautifulmind-before)"; BM_AFTER="$(mktemp -t beautifulmind-after)"
+mkdir -p "$BM_PROJECT" "$BM_CODEX"
+: > "$BM_ROOT/.inventory-anchor"
+test "${#BM_REV}" = 40
+find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_BEFORE"
+```
+
+For every run, the bootstrap receives this exact conversational invocation,
+with `$BM_REV` expanded: `Instala BeautifulMind desde $BM_REPO en la revisión
+$BM_REV siguiendo INSTALL.md. Alcance: <project|global>; idioma: <es|en>;
+perfil: <dual|technical>; preset máximo: <sí|no>.` It uses `$BM_CODEX` as its
+isolated Codex home and may write only under `$BM_PROJECT` or `$BM_CODEX`.
+After the run, inventory and compare every touched file:
+
+```sh
+find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_AFTER"
+diff -u "$BM_BEFORE" "$BM_AFTER"
+printf 'touched paths:\n'
+comm -3 <(awk '{print $NF}' "$BM_BEFORE") <(awk '{print $NF}' "$BM_AFTER")
+```
+
+Expected destinations are exact: `skill/beautiful-mind/**` goes to
+`$BM_PROJECT/.agents/skills/beautiful-mind/**` or `$BM_CODEX/skills/beautiful-mind/**`;
+each of the seven source agent TOMLs goes to `$BM_PROJECT/.codex/agents/<name>.toml`
+or `$BM_CODEX/agents/<name>.toml`; the record goes to
+`$BM_PROJECT/.codex/beautifulmind/installation.json` or
+`$BM_CODEX/beautifulmind/installation.json`. The managed block is in the
+effective `$SCOPE/AGENTS.override.md`, otherwise `$SCOPE/AGENTS.md`; optional
+maximum settings are in `$SCOPE/.codex/config.toml` (project) or
+`$SCOPE/config.toml` (global). `<name>` is exactly one of:
+
+`sherlock-holmes-investigador`, `alan-mathison-turing-implementador`,
+`tim-berners-lee-navegador`, `donald-chamberlin-supabase`,
+`errol-morris-documentacion`, `leonardo-da-vinci-disenador`,
+`karl-popper-critico`.
+
+The record must minimally contain `revision` and an `artifacts` map keyed by
+manifest `source`, where every value contains the relative `destination` and
+installed-byte `sha256`. Verify owned files and the record after each successful
+install/update (replace `project` with `global` and root as needed):
+
+```sh
+BM_SCOPE=project
+BM_TARGET="$BM_PROJECT"
+BM_RECORD="$BM_PROJECT/.codex/beautifulmind/installation.json"
+python3 - "$BM_REPO/manifest.json" "$BM_RECORD" "$BM_TARGET" "$BM_SCOPE" "$BM_REV" <<'PY'
+from hashlib import sha256
+from json import loads
+from pathlib import Path
+import sys
+manifest, record, root = map(Path, sys.argv[1:4])
+scope, revision = sys.argv[4:]
+m = loads(manifest.read_text()); r = loads(record.read_text())
+assert r['revision'] == revision
+for item in m['artifacts']:
+    destination = item[f'{scope}_destination']
+    if destination is None:
+        continue
+    installed = (root / destination).read_bytes()
+    registered = r['artifacts'][item['source']]
+    assert sha256(installed).hexdigest() == item['sha256'] == registered['sha256']
+    assert registered['destination'] == destination
+print('owned hashes match')
+PY
+```
+
+For a blocked update, snapshot outside the inventoried root, append the stated
+user mutation, run the newer pinned invocation, then require every comparison
+to pass:
+
+```sh
+BM_OWNED="$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md"
+BM_OWNED_SNAPSHOT="$(mktemp -t beautifulmind-owned)"
+BM_RECORD_SNAPSHOT="$(mktemp -t beautifulmind-record)"
+cp "$BM_OWNED" "$BM_OWNED_SNAPSHOT"; cp "$BM_RECORD" "$BM_RECORD_SNAPSHOT"
+printf '\n# user mutation\n' >> "$BM_OWNED"
+find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_BEFORE"
+# invoke the newer pinned bootstrap, then refresh BM_AFTER with the inventory command above
+cmp "$BM_OWNED" "$BM_OWNED_SNAPSHOT" && cmp "$BM_RECORD" "$BM_RECORD_SNAPSHOT" && cmp "$BM_BEFORE" "$BM_AFTER"
+```
 
 ## RED baseline
 
-| Date | Evidence type | Expected status | Observed status |
-| --- | --- | --- | --- |
-| 2026-08-05 | Static presence check | Pass after product delivery | **FAIL (exit 1)**: `INSTALL.md` is absent; later checks short-circuit. Runtime is **NO CONFIRMADO**. |
-
-Command (verbatim):
+| Date | Evidence type | Observed status |
+| --- | --- | --- |
+| 2026-08-05 | Static presence check | **FAIL (exit 1)**: `INSTALL.md` absent; later checks short-circuit. Runtime: **NO CONFIRMADO**. |
 
 ```sh
 test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agents -name '*.toml' | wc -l | tr -d ' ')" = 7
@@ -17,62 +102,36 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 
 ## Cases
 
-### I-01 — Empty project install
+| ID | Fixture and invocation | Required observable result |
+| --- | --- | --- |
+| I-01 | Empty `$BM_PROJECT`, empty `$BM_CODEX`; project invocation, `es`, `dual`, `no`. | Only project destinations appear in the inventory; exactly seven project TOMLs, one skill tree, record, and one managed block exist. Global inventory is unchanged. Report contains `VALIDACIÓN ESTÁTICA COMPLETA` and `RUNTIME: NO CONFIRMADO`. |
+| I-02 | Empty roots; global invocation, `en`, `technical`, `no`. | Only global destinations appear; project inventory is unchanged. |
+| I-03 | Write `AGENTS.md` exact bytes `# External before\nkeep=this\n` before installation. For update, surround an existing managed block with `b'BEFORE\\x00\\n'` and `b'\\nAFTER\\xff'`. | Install preserves the initial bytes before its appended block. Update verifies byte slices outside `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` equal the supplied `BEFORE` and `AFTER` bytes; only the marked interval changes. |
+| I-04 | Create `$BM_PROJECT/AGENTS.md` with `base\n` and `$BM_PROJECT/AGENTS.override.md` with `override\n`. | Only `AGENTS.override.md` changes; `shasum -a 256 "$BM_PROJECT/AGENTS.md"` is identical before/after. |
+| I-05 | Complete a global install, snapshot both roots, then invoke project installation. | It reports duplicate other-scope installation; `cmp "$BM_BEFORE" "$BM_AFTER"` passes after refreshed inventories. |
+| I-06 | Before project install, create `$BM_PROJECT/.codex/agents/sherlock-holmes-investigador.toml` containing `name = 'foreign'`. | It reports that exact path as a foreign collision; refreshed inventories are identical. |
+| I-07 | After I-01, append `\n# user mutation\n` to `$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md`; snapshot the skill, record, and inventory; invoke a newer pinned revision. | Update reports its SHA mismatch; `cmp` confirms the owned file, record, and full inventory remain unchanged. |
+| I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines and the completion report has exactly the shown two preference lines. |
+| I-09 | Compatible fixture: empty target config and explicit `sí`. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`. Conflict reports conflict and preserves config bytes. Unauthorized leaves config absent/unchanged. |
+| I-10 | Any successful static install without opening a new BeautifulMind task. | It never reports `RUNTIME CONFIRMADO`; only a separately observed new task may change that status. |
 
-Given a writable empty project and no BeautifulMind global installation.
-When bootstrap installs the pinned official revision with project scope after choices are supplied.
-Then it writes only the allowlisted project artefacts, creates `.codex/beautifulmind/installation.json` with revision and effective hashes, adds one managed activation block, and reports `VALIDACIÓN ESTÁTICA COMPLETA`; `RUNTIME CONFIRMADO` remains absent until a new task exercises it.
+| Language/profile | Managed-block lines | Completion-report lines |
+| --- | --- | --- |
+| `es`, `dual` | `USER_LANGUAGE=es`<br>`EXPLANATION_PROFILE=dual` | `Idioma seleccionado: español`<br>`Perfil de explicación: dual` |
+| `es`, `technical` | `USER_LANGUAGE=es`<br>`EXPLANATION_PROFILE=technical` | `Idioma seleccionado: español`<br>`Perfil de explicación: technical` |
+| `en`, `dual` | `USER_LANGUAGE=en`<br>`EXPLANATION_PROFILE=dual` | `Selected language: English`<br>`Explanation profile: dual` |
+| `en`, `technical` | `USER_LANGUAGE=en`<br>`EXPLANATION_PROFILE=technical` | `Selected language: English`<br>`Explanation profile: technical` |
 
-### I-02 — Empty global install
+Use this byte-level update assertion for I-03 after defining the two literals:
 
-Given a writable empty Codex home and no project installation.
-When bootstrap installs the pinned official revision with global scope.
-Then it writes only global destinations, creates `~/.codex/beautifulmind/installation.json`, and no project artefact is created.
-
-### I-03 — Preserve external instructions byte-for-byte
-
-Given an effective instructions file containing arbitrary bytes before and after no managed block.
-When bootstrap adds the BeautifulMind block.
-Then the prefix and suffix byte sequences are identical before and after installation; only the explicit managed-marker interval is new.
-
-### I-04 — Override is effective
-
-Given both `AGENTS.md` and `AGENTS.override.md` in the selected scope.
-When bootstrap prepares installation.
-Then it selects and changes only `AGENTS.override.md`; `AGENTS.md` bytes remain identical.
-
-### I-05 — Other scope duplicate stops before writes
-
-Given BeautifulMind is already installed in the non-selected scope.
-When bootstrap selects the other scope.
-Then it reports a duplicate-scope conflict and every candidate destination hash remains unchanged.
-
-### I-06 — Foreign collision stops before writes
-
-Given an existing non-BeautifulMind agent or skill uses a destination or name reserved by the manifest.
-When bootstrap inventories conflicts.
-Then it reports the colliding path and makes no writes or replacement.
-
-### I-07 — Modified owned artefact blocks update
-
-Given an installed artefact whose current hash differs from its recorded installation hash.
-When bootstrap attempts an update.
-Then it reports a visible conflict, preserves the modified bytes, and does not update the managed block or registration.
-
-### I-08 — Language and rendering choices persist
-
-Given either `es` or `en`, and either `dual` or `technical`, explicitly selected during installation.
-When bootstrap completes.
-Then the selected values appear inside the managed block and the final report uses the selected language and profile; all four combinations are accepted.
-
-### I-09 — Maximum preset needs explicit authorization
-
-Given maximum preset was not explicitly authorized.
-When bootstrap evaluates optional capabilities.
-Then it does not add or alter model/reasoning configuration. Given explicit authorization and an available compatible model, it may add only the documented maximum configuration; an existing collision remains a conflict.
-
-### I-10 — Status labels separate static and runtime evidence
-
-Given static artefact validation passes but no new task has used the installed process.
-When bootstrap reports completion.
-Then it reports `VALIDACIÓN ESTÁTICA COMPLETA` and `RUNTIME` as `NO CONFIRMADO`, never `RUNTIME CONFIRMADO`.
+```sh
+python3 - "$BM_PROJECT/AGENTS.md" <<'PY'
+from pathlib import Path
+data = Path(__import__('sys').argv[1]).read_bytes()
+start = data.index(b'<!-- beautifulmind:start -->')
+end = data.index(b'<!-- beautifulmind:end -->') + len(b'<!-- beautifulmind:end -->')
+assert data[:start] == b'BEFORE\x00\n'
+assert data[end:] == b'\nAFTER\xff'
+print('external instruction bytes preserved')
+PY
+```
