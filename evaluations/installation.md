@@ -195,13 +195,23 @@ inventory > "$BM_BEFORE"
 cmp "$BM_OWNED" "$BM_OWNED_SNAPSHOT" && cmp "$BM_RECORD" "$BM_RECORD_SNAPSHOT" && cmp "$BM_BEFORE" "$BM_AFTER"
 ```
 
-## RED baseline
+## Historical RED baseline and current verification
 
 | Date | Evidence type | Observed status |
 | --- | --- | --- |
-| 2026-08-05 | Static presence check | **FAIL (exit 1)**: `INSTALL.md` absent; later checks short-circuit. Runtime: **NO CONFIRMADO**. |
-| 2026-08-05 | Disposable project install | **FAIL (exit 1)**: the record used `preferences.language`; the verifier requires `preferences.user_language`. Artifact hashes, managed hashes, preservation, and TOML checks passed. Expected rerun after this contract fix: the same fixture passes with exactly `user_language`, `explanation_profile`, and `maximum_preset`. Runtime: **NO CONFIRMADO**. |
-| 2026-08-05 | Disposable project install rerun | **FAIL (exit 1)**: record hash `9e283...` includes the rendered template's trailing LF, while the verifier sliced only through `<!-- beautifulmind:end -->` and got `cd9f...`. Block bytes and record otherwise matched. Expected rerun after this contract fix: both managed hashes include exactly one immediate trailing LF and pass. Runtime: **NO CONFIRMADO**. |
+| 2026-08-05 | Historical static presence check | **RED — FAIL (exit 1)**: `INSTALL.md` was absent and later checks short-circuited. This is historical only; current product presence is **GREEN** at `8d13433`. Runtime: **NO CONFIRMADO**. |
+| 2026-08-05 | `runtime_install_project` at `d518759` | **RED**: install completed, but independent verification found ambiguous preference naming: record key `language` versus required `user_language`. Root cause: specification ambiguity. Runtime: **NO CONFIRMADO**. |
+| 2026-08-05 | `runtime_install_project_rerun` at `38ba863` | **RED**: install completed, but independent verification found ambiguous managed-block boundaries: record included the trailing LF and verifier excluded it. Root cause: specification ambiguity. Runtime: **NO CONFIRMADO**. |
+
+### Observed installation probes — 2026-08-05
+
+| Probe | Revision | Evidence level | Exact status |
+| --- | --- | --- | --- |
+| `runtime_install_project_final` | `8d13433` | Independent exact verifier | **PASS — VALIDACIÓN ESTÁTICA COMPLETA**: project `es` / `dual` / `maximum=false`; 3 skill files, 7 parsed TOMLs, manifest and record hashes, exact preferences, preserved existing `AGENTS` prefix, one managed block including its trailing LF, no config, and both global roots empty. Runtime: **NO CONFIRMADO**. |
+| `runtime_install_global` | `8d13433` | Independent exact verifier | **PASS — VALIDACIÓN ESTÁTICA COMPLETA**: global `en` / `technical` / `maximum=false`; skill under isolated `AGENTS_HOME`, seven agents and record under `CODEX_HOME`, effective `AGENTS.override` updated, base `AGENTS` hash unchanged, and no project/config writes. Runtime: **NO CONFIRMADO**. |
+| `runtime_install_duplicate_conflict` | `8d13433` | Independent exact verifier | **BLOCKED before writes**: a valid project install prevented the global attempt; global roots stayed empty and owned project hashes stayed unchanged. Runtime: **NO CONFIRMADO**. |
+| `runtime_update_modified_conflict` | `8d13433` | Independent exact verifier | **BLOCKED before writes**: user-mutated installed `SKILL` hash `0f29f3...` differed from registered `660ebe...`; exact skill, record, and `AGENTS` hashes remained unchanged. Runtime: **NO CONFIRMADO**. |
+| `codex_exec_runtime_smoke` | `8d13433` | Actual isolated execution attempt | **NO CONFIRMADO**: `codex exec --ephemeral --sandbox read-only` started in the installed project and stopped with 401 because credentials were intentionally absent. No credentials were copied; this is neither a product failure nor runtime confirmation. |
 
 ```sh
 test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agents -name '*.toml' | wc -l | tr -d ' ')" = 7

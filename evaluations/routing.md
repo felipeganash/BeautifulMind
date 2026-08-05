@@ -33,7 +33,9 @@ reproducibility gap, not a general reasoning failure:
 
 These are prompt-level skill evaluations, not confirmation of a fully installed
 custom-agent runtime. RED used fresh generic Codex without BeautifulMind;
-GREEN explicitly loaded the skill and references with `es` / `dual`.
+GREEN explicitly loaded the skill and references with `es` / `dual`. The
+prompt-level GREEN probes remain **PASS**; installed-runtime discovery and
+execution remain **NO CONFIRMADO**.
 
 ### RED — generic baseline
 
