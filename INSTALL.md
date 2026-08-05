@@ -70,7 +70,17 @@ Muestra el plan resultante —SHA, alcance, destinos exactos, preferencias, coli
 4. Instala en este orden: (a) el árbol `beautiful-mind` y los siete agentes; (b) el fragmento máximo, solo si el preflight lo autorizó; (c) el registro de instalación; (d) el bloque de activación **al final**. El fragmento máximo nunca reemplaza claves existentes.
 5. Para una instalación nueva, crea solo los padres exactos necesarios. Inmediatamente antes de cada creación o reemplazo, repite el `lstat`, identidad/metadata, resolución y comprobación de contención de cada componente y destino. Usa creación sin seguir enlaces o el equivalente de la plataforma, escribe a un temporal hermano seguro y reemplázalo atómicamente; al reemplazar un archivo regular existente, conserva su modo. Para una actualización, reemplaza únicamente un artefacto cuyo hash actual coincida con el registro anterior. Conserva todos los bytes de `AGENTS*.md` fuera del intervalo marcado; no normalices saltos de línea, codificación ni contenido externo.
 
-El manifiesto versionado contiene `schema_version`, `name`, `version`, `author`, `repository`, `artifacts` y `managed_markers`. Cada artefacto declara `source`, el `sha256` de sus bytes fuente, y sus destinos portátil de proyecto/global (o `null` para plantillas renderizadas). El registro mínimo tiene `schema_version: 1`, `manifest_version: "1.0.0"`, SHA de revisión, alcance, preferencias, y mapas `artifacts` y `managed`. Cada entrada de artefacto registra el destino relativo efectivo y el SHA-256 de los bytes instalados. Para una plantilla, este último es el hash del resultado renderizado, nunca el hash fuente de la plantilla del manifiesto. `managed.agents_block` siempre registra `owned: true`, destino y hash; un fragmento máximo propio registra lo mismo con `owned: true`, y configuración máxima externa compatible se registra con `owned: false`. El manifiesto de la versión fijada define las claves finales; este ejemplo muestra el contrato mínimo:
+El manifiesto versionado contiene `schema_version`, `name`, `version`, `author`, `repository`, `artifacts` y `managed_markers`. Cada artefacto declara `source`, el `sha256` de sus bytes fuente, y sus destinos portátil de proyecto/global (o `null` para plantillas renderizadas). El registro mínimo tiene `schema_version: 1`, `manifest_version: "1.0.0"`, SHA de revisión, alcance, preferencias, y mapas `artifacts` y `managed`. Las preferencias del registro son exactamente este objeto, sin claves desconocidas:
+
+```json
+"preferences": {
+  "user_language": "es|en",
+  "explanation_profile": "dual|technical",
+  "maximum_preset": true|false
+}
+```
+
+Cada entrada de artefacto registra el destino relativo efectivo y el SHA-256 de los bytes instalados. Para una plantilla, este último es el hash del resultado renderizado, nunca el hash fuente de la plantilla del manifiesto. `managed.agents_block` siempre registra `owned: true`, destino y hash; un fragmento máximo propio registra lo mismo con `owned: true`, y configuración máxima externa compatible se registra con `owned: false`. El manifiesto de la versión fijada define las claves finales; este ejemplo muestra el contrato mínimo:
 
 ```json
 {
@@ -79,7 +89,7 @@ El manifiesto versionado contiene `schema_version`, `name`, `version`, `author`,
   "revision": "<40-hex-commit-sha>",
   "scope": "project",
   "preferences": {
-    "language": "es",
+    "user_language": "es",
     "explanation_profile": "dual",
     "maximum_preset": false
   },

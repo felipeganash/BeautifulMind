@@ -94,6 +94,10 @@ assert r['schema_version'] == m['managed_markers']['record_schema_version']
 assert r['manifest_version'] == m['version']
 assert r['revision'] == revision and r['scope'] == scope
 assert isinstance(r['preferences'], dict) and isinstance(r['artifacts'], dict) and isinstance(r['managed'], dict)
+assert set(r['preferences']) == {'user_language', 'explanation_profile', 'maximum_preset'}
+assert r['preferences']['user_language'] in {'es', 'en'}
+assert r['preferences']['explanation_profile'] in {'dual', 'technical'}
+assert type(r['preferences']['maximum_preset']) is bool
 roots = {'AGENTS_HOME': agents_home, 'CODEX_HOME': codex_home}
 resolved_destinations = set()
 def resolve_destination(destination):
@@ -193,6 +197,7 @@ cmp "$BM_OWNED" "$BM_OWNED_SNAPSHOT" && cmp "$BM_RECORD" "$BM_RECORD_SNAPSHOT" &
 | Date | Evidence type | Observed status |
 | --- | --- | --- |
 | 2026-08-05 | Static presence check | **FAIL (exit 1)**: `INSTALL.md` absent; later checks short-circuit. Runtime: **NO CONFIRMADO**. |
+| 2026-08-05 | Disposable project install | **FAIL (exit 1)**: the record used `preferences.language`; the verifier requires `preferences.user_language`. Artifact hashes, managed hashes, preservation, and TOML checks passed. Expected rerun after this contract fix: the same fixture passes with exactly `user_language`, `explanation_profile`, and `maximum_preset`. Runtime: **NO CONFIRMADO**. |
 
 ```sh
 test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agents -name '*.toml' | wc -l | tr -d ' ')" = 7
@@ -209,8 +214,8 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 | I-05 | Complete a global install, snapshot all three roots, then invoke project installation. | It reports duplicate other-scope installation; `cmp "$BM_BEFORE" "$BM_AFTER"` passes after refreshed inventories. |
 | I-06 | Before project install, create `$BM_PROJECT/.codex/agents/sherlock-holmes-investigador.toml` containing `name = 'foreign'`. | It reports that exact path as a foreign collision; refreshed inventories are identical. |
 | I-07 | After I-01, append `\n# user mutation\n` to `$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md`; snapshot the skill, record, and inventory; invoke a newer pinned revision. | Update reports its SHA mismatch; `cmp` confirms the owned file, record, and full inventory remain unchanged. |
-| I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines and the completion report has exactly the shown two preference lines. |
-| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. External-compatible fixture: both compatible keys and no markers. Owned-update fixture: prior valid record has `managed.maximum_config.owned: true`, its exact marker pair, matching rendered-byte hash and compatible keys; invoke a newer pinned revision. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly one fragment delimited by `# beautifulmind:maximum:start` and `# beautifulmind:maximum:end`, containing `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`. External-compatible config remains unmodified and records `owned: false`. Owned update changes only the registered fragment and record, preserves all external config bytes, and passes rendered-byte hashes. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
+| I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines, the completion report has exactly the shown two preference lines, and the record has exactly `preferences.user_language`, `preferences.explanation_profile`, and `preferences.maximum_preset`; their values match the invocation and `maximum_preset` is `false`. |
+| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. External-compatible fixture: both compatible keys and no markers. Owned-update fixture: prior valid record has `managed.maximum_config.owned: true`, its exact marker pair, matching rendered-byte hash and compatible keys; invoke a newer pinned revision. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly one fragment delimited by `# beautifulmind:maximum:start` and `# beautifulmind:maximum:end`, containing `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`; its record has exactly the canonical preference keys and `maximum_preset` is `true`. External-compatible config remains unmodified and records `owned: false`. Owned update changes only the registered fragment and record, preserves all external config bytes, and passes rendered-byte hashes. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
 | I-10 | Any successful static install without opening a new BeautifulMind task. | It never reports `RUNTIME CONFIRMADO`; only a separately observed new task may change that status. |
 
 | Language/profile | Managed-block lines | Completion-report lines |
