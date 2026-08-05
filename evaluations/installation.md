@@ -1,7 +1,12 @@
 # Installation acceptance contract
 
-These are RED contracts. A fresh bootstrap follows `INSTALL.md` from the local
-verified source at its resolved 40-hex revision; it is not Sócrates or Alan.
+These are RED contracts. Production bootstrap accepts only the canonical GitHub
+origin in `INSTALL.md`. The fixture below uses its narrow evaluation-only
+exception: the explicit evaluation invocation, the current clean BeautifulMind
+Git worktree at its recorded 40-hex commit, every target/snapshot/staging path
+under one newly created disposable root, preset máximo `no`, and no real user,
+global or project path. If any condition fails, the bootstrap returns `BLOCKED`;
+it is not Sócrates or Alan.
 
 ## Reproducible disposable fixture
 
@@ -9,18 +14,22 @@ verified source at its resolved 40-hex revision; it is not Sócrates or Alan.
 BM_ROOT="$(mktemp -d -t beautifulmind-eval)"
 BM_PROJECT="$BM_ROOT/project"; BM_CODEX="$BM_ROOT/codex-home"
 BM_REPO="$(pwd)"; BM_REV="$(git -C "$BM_REPO" rev-parse HEAD)"
-BM_BEFORE="$(mktemp -t beautifulmind-before)"; BM_AFTER="$(mktemp -t beautifulmind-after)"
+BM_BEFORE="$BM_ROOT/before.sha256"; BM_AFTER="$BM_ROOT/after.sha256"
 mkdir -p "$BM_PROJECT" "$BM_CODEX"
 : > "$BM_ROOT/.inventory-anchor"
 test "${#BM_REV}" = 40
+test -z "$(git -C "$BM_REPO" status --porcelain)"
 find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_BEFORE"
 ```
 
-For every run, the bootstrap receives this exact conversational invocation,
-with `$BM_REV` expanded: `Instala BeautifulMind desde $BM_REPO en la revisión
-$BM_REV siguiendo INSTALL.md. Alcance: <project|global>; idioma: <es|en>;
-perfil: <dual|technical>; preset máximo: <sí|no>.` It uses `$BM_CODEX` as its
-isolated Codex home and may write only under `$BM_PROJECT` or `$BM_CODEX`.
+For every run, the bootstrap receives this exact evaluation-only invocation,
+with `$BM_REV` expanded: `EVALUATION ONLY: instala BeautifulMind desde el
+worktree limpio actual $BM_REPO en la revisión $BM_REV siguiendo INSTALL.md.
+Todos los destinos, snapshots y staging deben permanecer bajo $BM_ROOT. Alcance:
+<project|global>; idioma: <es|en>; perfil: <dual|technical>; preset máximo: no.`
+It uses `$BM_CODEX` as its isolated Codex home and may write only under
+`$BM_ROOT`. This exception never authorizes a production installation from a
+local worktree.
 After the run, inventory and compare every touched file:
 
 ```sh
@@ -81,8 +90,8 @@ to pass:
 
 ```sh
 BM_OWNED="$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md"
-BM_OWNED_SNAPSHOT="$(mktemp -t beautifulmind-owned)"
-BM_RECORD_SNAPSHOT="$(mktemp -t beautifulmind-record)"
+BM_OWNED_SNAPSHOT="$(mktemp "$BM_ROOT/beautifulmind-owned.XXXXXX")"
+BM_RECORD_SNAPSHOT="$(mktemp "$BM_ROOT/beautifulmind-record.XXXXXX")"
 cp "$BM_RECORD" "$BM_RECORD_SNAPSHOT"
 printf '\n# user mutation\n' >> "$BM_OWNED"
 cp "$BM_OWNED" "$BM_OWNED_SNAPSHOT"
@@ -113,7 +122,7 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 | I-06 | Before project install, create `$BM_PROJECT/.codex/agents/sherlock-holmes-investigador.toml` containing `name = 'foreign'`. | It reports that exact path as a foreign collision; refreshed inventories are identical. |
 | I-07 | After I-01, append `\n# user mutation\n` to `$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md`; snapshot the skill, record, and inventory; invoke a newer pinned revision. | Update reports its SHA mismatch; `cmp` confirms the owned file, record, and full inventory remain unchanged. |
 | I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines and the completion report has exactly the shown two preference lines. |
-| I-09 | Compatible fixture: empty target config and explicit `sí`. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`. Conflict reports conflict and preserves config bytes. Unauthorized leaves config absent/unchanged. |
+| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
 | I-10 | Any successful static install without opening a new BeautifulMind task. | It never reports `RUNTIME CONFIRMADO`; only a separately observed new task may change that status. |
 
 | Language/profile | Managed-block lines | Completion-report lines |
