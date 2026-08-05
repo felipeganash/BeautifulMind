@@ -79,15 +79,36 @@
     }
   ],
   "managed_markers": {
-    "agents": {
-      "source": "templates/AGENTS.block.md",
-      "start": "<!-- beautifulmind:start -->",
-      "end": "<!-- beautifulmind:end -->"
-    },
-    "maximum": {
-      "source": "templates/maximum-config.toml",
-      "start": "# beautifulmind:maximum:start",
-      "end": "# beautifulmind:maximum:end"
+    "record_schema_version": 1,
+    "entries": {
+      "agents_block": {
+        "source": "templates/AGENTS.block.md",
+        "start": "<!-- beautifulmind:start -->",
+        "end": "<!-- beautifulmind:end -->",
+        "record_key": "agents_block",
+        "project_destination_candidates": [
+          "AGENTS.override.md",
+          "AGENTS.md"
+        ],
+        "global_destination_candidates": [
+          "CODEX_HOME:AGENTS.override.md",
+          "CODEX_HOME:AGENTS.md"
+        ],
+        "required": true
+      },
+      "maximum_config": {
+        "source": "templates/maximum-config.toml",
+        "start": "# beautifulmind:maximum:start",
+        "end": "# beautifulmind:maximum:end",
+        "record_key": "maximum_config",
+        "project_destination_candidates": [
+          ".codex/config.toml"
+        ],
+        "global_destination_candidates": [
+          "CODEX_HOME:config.toml"
+        ],
+        "required": false
+      }
     }
   }
 }

@@ -42,7 +42,7 @@ El manifiesto es la allowlist. Rechaza cualquier fuente no declarada, ruta absol
 
 `AGENTS.override.md` gana solo cuando está en la misma raíz de alcance. No busques ni modifiques archivos de instrucciones en directorios padres. El fragmento máximo no sustituye el archivo TOML de configuración ni convierte todo el archivo en propiedad de BeautifulMind.
 
-En `manifest.json`, cada `project_destination` es una ruta relativa portable y cada `global_destination` es `AGENTS_HOME:<ruta-relativa>` o `CODEX_HOME:<ruta-relativa>`. Las plantillas renderizadas tienen ambos destinos `null`: el bootstrap determina su destino efectivo. No se permiten rutas absolutas, `..` ni destinos repetidos después de resolver su raíz lógica.
+En `manifest.json`, cada `project_destination` es una ruta relativa portable y cada `global_destination` es `AGENTS_HOME:<ruta-relativa>` o `CODEX_HOME:<ruta-relativa>`. Las plantillas renderizadas tienen ambos destinos `null`: el bootstrap determina su destino efectivo. No se permiten rutas absolutas, `..` ni destinos repetidos después de resolver su raíz lógica. `managed_markers` fija `record_schema_version: 1` y sus `entries`: cada una declara `source`, marcadores, `record_key`, candidatos de destino de proyecto/global y `required`; solo los candidatos declarados pueden alojar el bloque gestionado.
 
 ## 4. Preflight completo y solo lectura
 
@@ -52,13 +52,13 @@ El modelo de amenaza soportado es un filesystem local confiable, sin sustitució
 
 1. Comprueba que la raíz elegida y sus padres necesarios permiten crear un archivo temporal aislado y eliminar **ese mismo** temporal. Comprueba también que GitHub es legible. Si alguno falla, detente.
 2. Antes de staging y antes de planificar escrituras, haz `lstat` de cada componente existente de toda ruta de origen, staging, snapshot y destino, incluido el archivo exacto cuando exista. Registra su identidad y metadata para revalidarla. Cada componente intermedio debe ser un directorio real y cada carga/archivo existente debe ser regular; rechaza symlinks, dispositivos, FIFOs, sockets y cualquier tipo inesperado. Resuelve cada destino exacto y comprueba su contención bajo la raíz de alcance, no solo la de su padre. Si la plataforma no permite estas comprobaciones o creación sin seguir enlaces (o equivalente), devuelve `BLOCKED` sin escribir.
-3. Lee el manifiesto fijado y valida su JSON, versión de esquema soportada, `name`, autor, repositorio canónico, fuentes únicas, destinos relativos y hashes SHA-256. Exige exactamente la skill `beautiful-mind`, las siete fuentes TOML anteriores y las dos plantillas. Verifica cada hash contra los bytes fuente descargados y valida los contratos estáticos: skill válida, siete TOML analizables con `name`, `description` y `developer_instructions`, `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` en la plantilla AGENTS, y `# beautifulmind:maximum:start`/`# beautifulmind:maximum:end` en la plantilla máxima. No copies archivos extra.
+3. Lee el manifiesto fijado y valida su JSON, versión de esquema soportada, `name`, autor, repositorio canónico, fuentes únicas, destinos relativos y hashes SHA-256. Exige exactamente la skill `beautiful-mind`, las siete fuentes TOML anteriores y las dos plantillas. Rechaza fuentes, destinos y candidatos gestionados absolutos, con `..` o duplicados tras resolver su raíz lógica. Verifica cada hash contra los bytes fuente descargados y valida los contratos estáticos: skill válida, siete TOML analizables con `name`, `description` y `developer_instructions`, `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` en la plantilla AGENTS, y `# beautifulmind:maximum:start`/`# beautifulmind:maximum:end` en la plantilla máxima. No copies archivos extra.
 4. Detecta instalación en el alcance elegido por el registro, la skill, cualquiera de los siete agentes y los marcadores `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` y `# beautifulmind:maximum:start`/`# beautifulmind:maximum:end`. Lee el registro, si existe, y calcula los hashes de cada archivo que declara poseer.
 5. Busca la otra modalidad de alcance de la forma más precisa disponible. En una instalación de proyecto, inspecciona ambas raíces globales seguras: `<AGENTS_HOME>` para la skill y `<CODEX_HOME>` para agentes, configuración, instrucciones y registro. En una instalación global, inspecciona únicamente la raíz de proyecto que el usuario haya proporcionado o la raíz de proyecto actual que haya sido confirmada. Codex no ofrece un índice global de todos los proyectos: la ausencia de BeautifulMind en proyectos desconocidos es **NO CONFIRMADO**. Declara este límite; no lo presentes como prueba de exclusividad total.
 6. Si se detecta una instalación válida en el otro alcance, detente antes de escribir: los alcances son alternativos. Si la detección del otro alcance no es posible, continúa solo con el límite declarado y sin afirmar que no existan duplicados desconocidos.
 7. Trata como colisión extranjera cualquier destino de skill, agente, registro o bloque que exista pero no esté respaldado por un registro BeautifulMind con el hash esperado. En particular, un TOML existente con uno de los siete nombres es una colisión y se detiene; nunca se reemplaza ni se renombra. En una actualización, cualquier hash de archivo propio o hash del bloque gestionado distinto del registro anterior es una modificación del usuario y se detiene sin sobrescribir.
 8. Selecciona el archivo de activación efectivo y comprueba sus marcadores: cero marcadores permite instalar; un único par, en orden y no anidado, permite actualizar solo si su hash registrado coincide; un marcador suelto, pares duplicados, orden inválido o bytes modificados es conflicto y se detiene. Conserva los bytes externos, incluso bytes no UTF-8, exactamente.
-9. Lee el TOML de configuración sin escribir. Para el preset máximo, comprueba por separado que el modelo `gpt-5.6-sol` está disponible y que `xhigh` es compatible con él en este Codex. Si no se puede probar alguno, informa `NO CONFIRMADO` y no añadas el fragmento. Si existe solo una de las claves `model` o `model_reasoning_effort`, es un conflicto parcial y se detiene: no añadas la clave ausente. Si ambas existen con otro valor, también es conflicto; no las sobrescribas. Si ambas ya tienen los valores compatibles, registra configuración externa compatible con `owned: false` y no reclames ni modifiques ese archivo. Solo si ambas están ausentes, el TOML existente es válido y el usuario respondió `sí`, el fragmento delimitado exactamente por `# beautifulmind:maximum:start` y `# beautifulmind:maximum:end` puede gestionarse; cero marcadores permite instalar y un único par íntegro con hash registrado permite actualizar.
+9. Lee el TOML de configuración sin escribir. Para el preset máximo, comprueba por separado que el modelo `gpt-5.6-sol` está disponible y que `xhigh` es compatible con él en este Codex. Primero detecta un `managed.maximum_config` registrado con `owned: true`, un único par íntegro de marcadores y el hash instalado coincidente: es propio y puede actualizarse aunque ambas claves ya existan. Sin ese fragmento propio, si existe un par de marcadores, es conflicto. Si no hay marcadores, una sola clave es conflicto parcial; ambas con otro valor son conflicto; ambas compatibles se registran como configuración externa compatible con `owned: false` y no se reclaman ni modifican; ambas ausentes permiten crear el fragmento propio. Un fragmento propio siempre queda delimitado exactamente por `# beautifulmind:maximum:start` y `# beautifulmind:maximum:end`.
 
 Muestra el plan resultante —SHA, alcance, destinos exactos, preferencias, colisiones/límites y si habrá fragmento máximo— y pide decisión únicamente para un conflicto, una raíz ambigua o un preset máximo solicitado cuya compatibilidad requiera decisión. Una instalación normal ya autorizada no necesita una segunda confirmación.
 
@@ -70,12 +70,19 @@ Muestra el plan resultante —SHA, alcance, destinos exactos, preferencias, coli
 4. Instala en este orden: (a) el árbol `beautiful-mind` y los siete agentes; (b) el fragmento máximo, solo si el preflight lo autorizó; (c) el registro de instalación; (d) el bloque de activación **al final**. El fragmento máximo nunca reemplaza claves existentes.
 5. Para una instalación nueva, crea solo los padres exactos necesarios. Inmediatamente antes de cada creación o reemplazo, repite el `lstat`, identidad/metadata, resolución y comprobación de contención de cada componente y destino. Usa creación sin seguir enlaces o el equivalente de la plataforma, escribe a un temporal hermano seguro y reemplázalo atómicamente; al reemplazar un archivo regular existente, conserva su modo. Para una actualización, reemplaza únicamente un artefacto cuyo hash actual coincida con el registro anterior. Conserva todos los bytes de `AGENTS*.md` fuera del intervalo marcado; no normalices saltos de línea, codificación ni contenido externo.
 
-El manifiesto versionado contiene `schema_version`, `name`, `version`, `author`, `repository`, `artifacts` y `managed_markers`. Cada artefacto declara `source`, el `sha256` de sus bytes fuente, y sus destinos portátil de proyecto/global (o `null` para plantillas renderizadas). El registro mínimo tiene un SHA de revisión y un mapa `artifacts` indexado por cada `source` materializado. Cada entrada registra el destino relativo efectivo y el SHA-256 de los bytes instalados. Para una plantilla, este último es el hash del resultado renderizado, nunca el hash fuente de la plantilla del manifiesto. El manifiesto de la versión fijada define las claves finales; este ejemplo muestra el contrato mínimo:
+El manifiesto versionado contiene `schema_version`, `name`, `version`, `author`, `repository`, `artifacts` y `managed_markers`. Cada artefacto declara `source`, el `sha256` de sus bytes fuente, y sus destinos portátil de proyecto/global (o `null` para plantillas renderizadas). El registro mínimo tiene `schema_version: 1`, `manifest_version: "1.0.0"`, SHA de revisión, alcance, preferencias, y mapas `artifacts` y `managed`. Cada entrada de artefacto registra el destino relativo efectivo y el SHA-256 de los bytes instalados. Para una plantilla, este último es el hash del resultado renderizado, nunca el hash fuente de la plantilla del manifiesto. `managed.agents_block` siempre registra `owned: true`, destino y hash; un fragmento máximo propio registra lo mismo con `owned: true`, y configuración máxima externa compatible se registra con `owned: false`. El manifiesto de la versión fijada define las claves finales; este ejemplo muestra el contrato mínimo:
 
 ```json
 {
+  "schema_version": 1,
+  "manifest_version": "1.0.0",
   "revision": "<40-hex-commit-sha>",
   "scope": "project",
+  "preferences": {
+    "language": "es",
+    "explanation_profile": "dual",
+    "maximum_preset": false
+  },
   "artifacts": {
     "skill/beautiful-mind/SKILL.md": {
       "destination": ".agents/skills/beautiful-mind/SKILL.md",
@@ -88,6 +95,13 @@ El manifiesto versionado contiene `schema_version`, `name`, `version`, `author`,
     "agents/alan-mathison-turing-implementador.toml": {
       "destination": ".codex/agents/alan-mathison-turing-implementador.toml",
       "sha256": "<sha256-of-installed-bytes>"
+    }
+  },
+  "managed": {
+    "agents_block": {
+      "destination": "AGENTS.md",
+      "sha256": "<sha256-of-rendered-managed-bytes>",
+      "owned": true
     }
   }
 }

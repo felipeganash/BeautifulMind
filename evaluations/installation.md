@@ -15,13 +15,15 @@ BM_ROOT="$(mktemp -d -t beautifulmind-eval)"
 BM_PROJECT="$BM_ROOT/project"; BM_AGENTS_HOME="$BM_ROOT/agents-home"; BM_CODEX="$BM_ROOT/codex-home"
 BM_WORKTREE="$(pwd)"; BM_REV="$(git -C "$BM_WORKTREE" rev-parse HEAD)"
 BM_REPO="$BM_ROOT/source"
-BM_BEFORE="$BM_ROOT/before.sha256"; BM_AFTER="$BM_ROOT/after.sha256"
-mkdir -p "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" "$BM_REPO"
-: > "$BM_ROOT/.inventory-anchor"
+BM_EVIDENCE="$BM_ROOT/evidence"; BM_BEFORE="$BM_EVIDENCE/before.sha256"; BM_AFTER="$BM_EVIDENCE/after.sha256"
+mkdir -p "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" "$BM_REPO" "$BM_EVIDENCE"
+inventory() {
+  find "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" -type f -print0 | sort -z | xargs -0 shasum -a 256
+}
 test "${#BM_REV}" = 40
 test -z "$(git -C "$BM_WORKTREE" status --porcelain)"
 git -C "$BM_WORKTREE" archive --format=tar "$BM_REV" | tar -xf - -C "$BM_REPO"
-find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_BEFORE"
+inventory > "$BM_BEFORE"
 ```
 
 For every run, the bootstrap receives this exact evaluation-only invocation,
@@ -33,10 +35,11 @@ bajo $BM_ROOT. Alcance: <project|global>; idioma: <es|en>; perfil:
 AGENTS home and `$BM_CODEX` as its isolated Codex home, and may write only under
 `$BM_ROOT`. This exception never authorizes a
 production installation from a local worktree.
-After the run, inventory and compare every touched file:
+After the run, inventory and compare only destination roots; never inventory the
+source export, staging, snapshots or evidence files:
 
 ```sh
-find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_AFTER"
+inventory > "$BM_AFTER"
 diff -u "$BM_BEFORE" "$BM_AFTER"
 printf 'touched paths:\n'
 comm -3 <(awk '{print $NF}' "$BM_BEFORE") <(awk '{print $NF}' "$BM_AFTER")
@@ -80,44 +83,81 @@ fi
 python3 - "$BM_REPO/manifest.json" "$BM_RECORD" "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" "$BM_SCOPE" "$BM_REV" <<'PY'
 from hashlib import sha256
 from json import loads
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import sys
 manifest, record, project, agents_home, codex_home = map(Path, sys.argv[1:6])
 scope, revision = sys.argv[6:]
 m = loads(manifest.read_text()); r = loads(record.read_text())
-assert r['revision'] == revision
-for item in m['artifacts']:
-    destination = item[f'{scope}_destination']
-    if destination is None:
-        continue
+assert r['schema_version'] == m['managed_markers']['record_schema_version'] == 1
+assert r['manifest_version'] == m['version'] == '1.0.0'
+assert r['revision'] == revision and r['scope'] == scope
+assert isinstance(r['preferences'], dict) and isinstance(r['artifacts'], dict) and isinstance(r['managed'], dict)
+roots = {'AGENTS_HOME': agents_home, 'CODEX_HOME': codex_home}
+resolved_destinations = set()
+def resolve_destination(destination):
+    assert destination and not PurePosixPath(destination).is_absolute()
+    parts = PurePosixPath(destination).parts
+    assert '..' not in parts
     if scope == 'project':
+        assert ':' not in destination
         root, relative = project, destination
     else:
         prefix, relative = destination.split(':', 1)
-        assert prefix in {'AGENTS_HOME', 'CODEX_HOME'} and relative and not relative.startswith('/')
-        root = {'AGENTS_HOME': agents_home, 'CODEX_HOME': codex_home}[prefix]
-    installed = (root / relative).read_bytes()
+        assert prefix in roots and relative
+        relative_path = PurePosixPath(relative)
+        assert not relative_path.is_absolute() and '..' not in relative_path.parts
+        root = roots[prefix]
+    resolved = (root / relative).resolve()
+    resolved.relative_to(root.resolve())
+    logical = f'{root.resolve()}:{relative}'
+    assert logical not in resolved_destinations
+    resolved_destinations.add(logical)
+    return root, relative, resolved
+for item in m['artifacts']:
+    source = PurePosixPath(item['source'])
+    assert not source.is_absolute() and '..' not in source.parts
+    source_path = manifest.parent / source
+    assert source_path.is_file() and sha256(source_path.read_bytes()).hexdigest() == item['sha256']
+    destination = item[f'{scope}_destination']
+    if destination is None:
+        continue
+    root, relative, installed_path = resolve_destination(destination)
+    installed = installed_path.read_bytes()
     registered = r['artifacts'][item['source']]
     assert sha256(installed).hexdigest() == item['sha256'] == registered['sha256']
     assert registered['destination'] == relative
-scope_root = project if scope == 'project' else codex_home
-agents_path = next(path for path in (scope_root / 'AGENTS.override.md', scope_root / 'AGENTS.md') if path.is_file())
-agents_bytes = agents_path.read_bytes()
-agents_start = agents_bytes.index(b'<!-- beautifulmind:start -->')
-agents_end = agents_bytes.index(b'<!-- beautifulmind:end -->') + len(b'<!-- beautifulmind:end -->')
-agents_record = r['managed']['agents_block']
-assert agents_record['destination'] == agents_path.relative_to(scope_root).as_posix()
-assert agents_record['sha256'] == sha256(agents_bytes[agents_start:agents_end]).hexdigest()
-config_path = scope_root / ('.codex/config.toml' if scope == 'project' else 'config.toml')
-if config_path.is_file() and b'# beautifulmind:maximum:start' in config_path.read_bytes():
-    config_bytes = config_path.read_bytes()
-    maximum_start = config_bytes.index(b'# beautifulmind:maximum:start')
-    maximum_end = config_bytes.index(b'# beautifulmind:maximum:end') + len(b'# beautifulmind:maximum:end')
-    maximum_record = r['managed']['maximum_config']
-    assert maximum_record['destination'] == config_path.relative_to(scope_root).as_posix()
-    assert maximum_record['sha256'] == sha256(config_bytes[maximum_start:maximum_end]).hexdigest()
-else:
-    assert 'maximum_config' not in r['managed']
+for name, entry in m['managed_markers']['entries'].items():
+    candidates = entry[f'{scope}_destination_candidates']
+    paths = [resolve_destination(candidate) for candidate in candidates]
+    existing = [(root, relative, path) for root, relative, path in paths if path.is_file()]
+    record_key = entry['record_key']
+    managed = r['managed'].get(record_key)
+    if name == 'maximum_config' and managed and managed['owned'] is False:
+        assert len(existing) == 1
+        external_bytes = existing[0][2].read_bytes()
+        assert entry['start'].encode() not in external_bytes and entry['end'].encode() not in external_bytes
+        assert managed['destination'] == existing[0][1]
+        continue
+    marked = []
+    for root, relative, path in existing:
+        data = path.read_bytes()
+        start, end = entry['start'].encode(), entry['end'].encode()
+        if start in data or end in data:
+            assert data.count(start) == data.count(end) == 1
+            start_index = data.index(start)
+            end_index = data.index(end) + len(end)
+            assert start_index < end_index
+            marked.append((relative, data[start_index:end_index]))
+    if entry['required']:
+        assert len(marked) == 1 and managed and managed['owned'] is True
+    elif not marked:
+        assert managed is None
+        continue
+    else:
+        assert len(marked) == 1 and managed and managed['owned'] is True
+    relative, rendered = marked[0]
+    assert managed['destination'] == relative
+    assert managed['sha256'] == sha256(rendered).hexdigest()
 print('owned hashes match')
 PY
 ```
@@ -128,12 +168,12 @@ to pass:
 
 ```sh
 BM_OWNED="$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md"
-BM_OWNED_SNAPSHOT="$(mktemp "$BM_ROOT/beautifulmind-owned.XXXXXX")"
-BM_RECORD_SNAPSHOT="$(mktemp "$BM_ROOT/beautifulmind-record.XXXXXX")"
+BM_OWNED_SNAPSHOT="$(mktemp "$BM_EVIDENCE/beautifulmind-owned.XXXXXX")"
+BM_RECORD_SNAPSHOT="$(mktemp "$BM_EVIDENCE/beautifulmind-record.XXXXXX")"
 cp "$BM_RECORD" "$BM_RECORD_SNAPSHOT"
 printf '\n# user mutation\n' >> "$BM_OWNED"
 cp "$BM_OWNED" "$BM_OWNED_SNAPSHOT"
-find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_BEFORE"
+inventory > "$BM_BEFORE"
 # invoke the newer pinned bootstrap, then refresh BM_AFTER with the inventory command above
 cmp "$BM_OWNED" "$BM_OWNED_SNAPSHOT" && cmp "$BM_RECORD" "$BM_RECORD_SNAPSHOT" && cmp "$BM_BEFORE" "$BM_AFTER"
 ```
