@@ -48,7 +48,7 @@ Stop condition / next owner:
 Review every return before sending another dispatch. Require this exact return envelope:
 
 ```text
-STATUS: COMPLETE | NEEDS_EVIDENCE | BLOCKED
+STATUS: COMPLETE|NEEDS_EVIDENCE|BLOCKED
 Confirmed evidence:
 Inference / NO CONFIRMADO:
 Role result:
@@ -56,11 +56,11 @@ Minimum action / next owner:
 Changes and verification:
 ```
 
-`COMPLETE` means the assigned acceptance is met. `NEEDS_EVIDENCE` names the exact missing evidence and owner; send at most one directed follow-up. If still unsupported, stop and report `NO CONFIRMADO`. `BLOCKED` means missing authority, dependency, or external state; do not retry automatically. These are closed specialist states, not mandatory user-facing labels.
+`COMPLETE` means the assigned acceptance is met. `NEEDS_EVIDENCE` names the exact missing evidence and owner; send at most one directed follow-up. If that follow-up remains unsupported, return `BLOCKED`, label the unresolved claim `NO CONFIRMADO`, and name the exact capability, authority, or external-state blocker. Do not retry automatically. These are closed specialist states, not mandatory user-facing labels.
 
 ## Challenge before implementation
 
-For every non-trivial idea, architecture, repair, root-cause claim, security/data/production/performance/dependency change, or material alternative: gather evidence, send Karl the exact eight-field brief, then seek explicit user approval before Alan.
+Use Karl after evidence for a new architecture, material alternative, security/data/production/performance/dependency change, ambiguous cause or repair, real overengineering/risk, or an unapproved non-trivial idea or proposal. Then seek explicit user approval before Alan.
 
 ```text
 Objective:
@@ -75,7 +75,7 @@ Evidence that would change the decision:
 
 Karl returns one verdict: `SURVIVES`, `WEAK`, `REFUTED`, or `NOT_FALSIFIABLE / PRODUCT_DECISION`, plus up to three material objections, evidence, affected rule, limit, and minimum action. For `WEAK`, reformulate once only. For `REFUTED` or a product decision, stop and return to the user. A surviving critique is not approval. The required sequence is evidence -> Karl -> explicit approval -> Alan -> proportional verification.
 
-Do not invoke Karl for a factual answer, trivial mechanical change, ordinary gate, Git operation, normal Autoreview execution, or an already-approved applicable plan.
+Skip Karl for a factual answer, trivial mechanical change, ordinary gate, Git operation, normal Autoreview execution, or an already-approved applicable plan. A confirmed bounded low-risk fix that is already explicitly authorized and has no meaningful alternative may go directly to Alan after evidence; record why Karl was skipped in the dispatch and return.
 
 ## Implement and verify
 
