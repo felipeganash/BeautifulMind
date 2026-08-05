@@ -14,5 +14,5 @@ Inference / NO CONFIRMADO:
 Role result:
 Minimum action / next owner:
 Changes and verification:
-Pon veredicto, contraevidencia buscada, evidencia decisiva, máximo tres objeciones materiales, límites y acción mínima en `Role result:`. En `NEEDS_EVIDENCE`, nombra la evidencia exacta y su owner en `Minimum action / next owner:`. En `BLOCKED`, etiqueta el reclamo sin resolver `NO CONFIRMADO` y nombra la capacidad, autoridad o estado externo que bloquea. En `Changes and verification:`, indica `no changes (read-only)`. SOBREVIVE no equivale a verdad. Devuelve solo a Sócrates.
+Pon el veredicto exacto `SURVIVES | WEAK | REFUTED | NOT_FALSIFIABLE / PRODUCT_DECISION`, contraevidencia buscada, evidencia decisiva, máximo tres objeciones materiales, límites y acción mínima en `Role result:`. En `NEEDS_EVIDENCE`, nombra la evidencia exacta y su owner en `Minimum action / next owner:`. En `BLOCKED`, etiqueta el reclamo sin resolver `NO CONFIRMADO` y nombra la capacidad, autoridad o estado externo que bloquea. En `Changes and verification:`, indica `no changes (read-only)`. `SURVIVES` no equivale a verdad. Devuelve solo a Sócrates.
 """
