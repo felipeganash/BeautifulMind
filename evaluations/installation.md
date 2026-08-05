@@ -47,24 +47,36 @@ Expected destinations are exact: `skill/beautiful-mind/**` goes to
 each of the seven source agent TOMLs goes to `$BM_PROJECT/.codex/agents/<name>.toml`
 or `$BM_CODEX/agents/<name>.toml`; the record goes to
 `$BM_PROJECT/.codex/beautifulmind/installation.json` or
-`$BM_CODEX/beautifulmind/installation.json`. The managed block is in the
-effective `$SCOPE/AGENTS.override.md`, otherwise `$SCOPE/AGENTS.md`; optional
-maximum settings are in `$SCOPE/.codex/config.toml` (project) or
-`$SCOPE/config.toml` (global). `<name>` is exactly one of:
+`$BM_CODEX/beautifulmind/installation.json`. The managed block is in
+`$BM_PROJECT/AGENTS.override.md`, otherwise `$BM_PROJECT/AGENTS.md`, for
+`project`; it is in `$BM_CODEX/AGENTS.override.md`, otherwise
+`$BM_CODEX/AGENTS.md`, for `global`. Optional maximum settings are in
+`$BM_PROJECT/.codex/config.toml` for `project` and `$BM_CODEX/config.toml` for
+`global`. `<name>` is exactly one of:
 
 `sherlock-holmes-investigador`, `alan-mathison-turing-implementador`,
 `tim-berners-lee-navegador`, `donald-chamberlin-supabase`,
 `errol-morris-documentacion`, `leonardo-da-vinci-disenador`,
 `karl-popper-critico`.
 
-The record must minimally contain `revision` and an `artifacts` map keyed by
-manifest `source`, where every value contains the relative `destination` and
-installed-byte `sha256`. Verify owned files and the record after each successful
-install/update (replace `project` with `global` and root as needed):
+The record must minimally contain `revision`, an `artifacts` map keyed by
+manifest `source`, and a `managed` map. Every artifact value contains the
+relative `destination` and installed-byte `sha256`. `managed.agents_block`
+records the rendered bytes from `<!-- beautifulmind:start -->` through
+`<!-- beautifulmind:end -->`; when the maximum fragment is installed,
+`managed.maximum_config` records its rendered bytes from
+`# beautifulmind:maximum:start` through `# beautifulmind:maximum:end`. These
+are installed-byte hashes, not template source hashes. Verify owned files and
+the record after each successful install/update (replace `project` with
+`global` as needed):
 
 ```sh
 BM_SCOPE=project
-BM_RECORD="$BM_PROJECT/.codex/beautifulmind/installation.json"
+if [ "$BM_SCOPE" = project ]; then
+  BM_RECORD="$BM_PROJECT/.codex/beautifulmind/installation.json"
+else
+  BM_RECORD="$BM_CODEX/beautifulmind/installation.json"
+fi
 python3 - "$BM_REPO/manifest.json" "$BM_RECORD" "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" "$BM_SCOPE" "$BM_REV" <<'PY'
 from hashlib import sha256
 from json import loads
@@ -88,6 +100,24 @@ for item in m['artifacts']:
     registered = r['artifacts'][item['source']]
     assert sha256(installed).hexdigest() == item['sha256'] == registered['sha256']
     assert registered['destination'] == relative
+scope_root = project if scope == 'project' else codex_home
+agents_path = next(path for path in (scope_root / 'AGENTS.override.md', scope_root / 'AGENTS.md') if path.is_file())
+agents_bytes = agents_path.read_bytes()
+agents_start = agents_bytes.index(b'<!-- beautifulmind:start -->')
+agents_end = agents_bytes.index(b'<!-- beautifulmind:end -->') + len(b'<!-- beautifulmind:end -->')
+agents_record = r['managed']['agents_block']
+assert agents_record['destination'] == agents_path.relative_to(scope_root).as_posix()
+assert agents_record['sha256'] == sha256(agents_bytes[agents_start:agents_end]).hexdigest()
+config_path = scope_root / ('.codex/config.toml' if scope == 'project' else 'config.toml')
+if config_path.is_file() and b'# beautifulmind:maximum:start' in config_path.read_bytes():
+    config_bytes = config_path.read_bytes()
+    maximum_start = config_bytes.index(b'# beautifulmind:maximum:start')
+    maximum_end = config_bytes.index(b'# beautifulmind:maximum:end') + len(b'# beautifulmind:maximum:end')
+    maximum_record = r['managed']['maximum_config']
+    assert maximum_record['destination'] == config_path.relative_to(scope_root).as_posix()
+    assert maximum_record['sha256'] == sha256(config_bytes[maximum_start:maximum_end]).hexdigest()
+else:
+    assert 'maximum_config' not in r['managed']
 print('owned hashes match')
 PY
 ```
@@ -122,11 +152,11 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 
 | ID | Fixture and invocation | Required observable result |
 | --- | --- | --- |
-| I-01 | Empty `$BM_PROJECT`, empty `$BM_CODEX`; project invocation, `es`, `dual`, `no`. | Only project destinations appear in the inventory; exactly seven project TOMLs, one skill tree, record, and one managed block exist. Global inventory is unchanged. Report contains `VALIDACIÓN ESTÁTICA COMPLETA` and `RUNTIME: NO CONFIRMADO`. |
+| I-01 | Empty `$BM_PROJECT`, `$BM_CODEX` and `$BM_AGENTS_HOME`; project invocation, `es`, `dual`, `no`. | Only project destinations appear in the inventory; exactly seven project TOMLs, one skill tree, record, and one managed block exist. `$BM_CODEX` and `$BM_AGENTS_HOME` remain unchanged. Report contains `VALIDACIÓN ESTÁTICA COMPLETA` and `RUNTIME: NO CONFIRMADO`. |
 | I-02 | Empty roots; global invocation, `en`, `technical`, `no`. | Only global destinations appear; project inventory is unchanged. |
 | I-03 | Write `AGENTS.md` exact bytes `# External before\nkeep=this\n` before installation. For update, surround an existing managed block with `b'BEFORE\\x00\\n'` and `b'\\nAFTER\\xff'`. | Install preserves the initial bytes before its appended block. Update verifies byte slices outside `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` equal the supplied `BEFORE` and `AFTER` bytes; only the marked interval changes. |
 | I-04 | Create `$BM_PROJECT/AGENTS.md` with `base\n` and `$BM_PROJECT/AGENTS.override.md` with `override\n`. | Only `AGENTS.override.md` changes; `shasum -a 256 "$BM_PROJECT/AGENTS.md"` is identical before/after. |
-| I-05 | Complete a global install, snapshot both roots, then invoke project installation. | It reports duplicate other-scope installation; `cmp "$BM_BEFORE" "$BM_AFTER"` passes after refreshed inventories. |
+| I-05 | Complete a global install, snapshot all three roots, then invoke project installation. | It reports duplicate other-scope installation; `cmp "$BM_BEFORE" "$BM_AFTER"` passes after refreshed inventories. |
 | I-06 | Before project install, create `$BM_PROJECT/.codex/agents/sherlock-holmes-investigador.toml` containing `name = 'foreign'`. | It reports that exact path as a foreign collision; refreshed inventories are identical. |
 | I-07 | After I-01, append `\n# user mutation\n` to `$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md`; snapshot the skill, record, and inventory; invoke a newer pinned revision. | Update reports its SHA mismatch; `cmp` confirms the owned file, record, and full inventory remain unchanged. |
 | I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines and the completion report has exactly the shown two preference lines. |
