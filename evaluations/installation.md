@@ -1,35 +1,37 @@
 # Installation acceptance contract
 
 These are RED contracts. Production bootstrap accepts only the canonical GitHub
-origin in `INSTALL.md`. The fixture below uses its narrow evaluation-only
-exception: the explicit evaluation invocation, the current clean BeautifulMind
-Git worktree at its recorded 40-hex commit, every target/snapshot/staging path
-under one newly created disposable root, preset máximo `no`, and no real user,
-global or project path. If any condition fails, the bootstrap returns `BLOCKED`;
-it is not Sócrates or Alan.
+origin in `INSTALL.md`. The fixture below uses the evaluation-only exception
+defined there: explicit mode, a static source export of the current clean
+BeautifulMind Git worktree at its recorded 40-hex commit, every
+source/staging/snapshot/target under one newly created disposable root, preset
+máximo `no`, and no real user, global or project path. If any condition fails,
+the bootstrap returns `BLOCKED`; it is not Sócrates or Alan.
 
 ## Reproducible disposable fixture
 
 ```sh
 BM_ROOT="$(mktemp -d -t beautifulmind-eval)"
 BM_PROJECT="$BM_ROOT/project"; BM_CODEX="$BM_ROOT/codex-home"
-BM_REPO="$(pwd)"; BM_REV="$(git -C "$BM_REPO" rev-parse HEAD)"
+BM_WORKTREE="$(pwd)"; BM_REV="$(git -C "$BM_WORKTREE" rev-parse HEAD)"
+BM_REPO="$BM_ROOT/source"
 BM_BEFORE="$BM_ROOT/before.sha256"; BM_AFTER="$BM_ROOT/after.sha256"
-mkdir -p "$BM_PROJECT" "$BM_CODEX"
+mkdir -p "$BM_PROJECT" "$BM_CODEX" "$BM_REPO"
 : > "$BM_ROOT/.inventory-anchor"
 test "${#BM_REV}" = 40
-test -z "$(git -C "$BM_REPO" status --porcelain)"
+test -z "$(git -C "$BM_WORKTREE" status --porcelain)"
+git -C "$BM_WORKTREE" archive --format=tar "$BM_REV" | tar -xf - -C "$BM_REPO"
 find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_BEFORE"
 ```
 
 For every run, the bootstrap receives this exact evaluation-only invocation,
-with `$BM_REV` expanded: `EVALUATION ONLY: instala BeautifulMind desde el
-worktree limpio actual $BM_REPO en la revisión $BM_REV siguiendo INSTALL.md.
-Todos los destinos, snapshots y staging deben permanecer bajo $BM_ROOT. Alcance:
-<project|global>; idioma: <es|en>; perfil: <dual|technical>; preset máximo: no.`
-It uses `$BM_CODEX` as its isolated Codex home and may write only under
-`$BM_ROOT`. This exception never authorizes a production installation from a
-local worktree.
+with `$BM_REV` expanded: `EVALUATION ONLY: instala BeautifulMind desde la
+exportación estática $BM_REPO del worktree limpio actual en la revisión $BM_REV
+siguiendo INSTALL.md. Todos los destinos, snapshots y staging deben permanecer
+bajo $BM_ROOT. Alcance: <project|global>; idioma: <es|en>; perfil:
+<dual|technical>; preset máximo: no.` It uses `$BM_CODEX` as its isolated Codex
+home and may write only under `$BM_ROOT`. This exception never authorizes a
+production installation from a local worktree.
 After the run, inventory and compare every touched file:
 
 ```sh
