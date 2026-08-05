@@ -83,8 +83,9 @@ to pass:
 BM_OWNED="$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md"
 BM_OWNED_SNAPSHOT="$(mktemp -t beautifulmind-owned)"
 BM_RECORD_SNAPSHOT="$(mktemp -t beautifulmind-record)"
-cp "$BM_OWNED" "$BM_OWNED_SNAPSHOT"; cp "$BM_RECORD" "$BM_RECORD_SNAPSHOT"
+cp "$BM_RECORD" "$BM_RECORD_SNAPSHOT"
 printf '\n# user mutation\n' >> "$BM_OWNED"
+cp "$BM_OWNED" "$BM_OWNED_SNAPSHOT"
 find "$BM_ROOT" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$BM_BEFORE"
 # invoke the newer pinned bootstrap, then refresh BM_AFTER with the inventory command above
 cmp "$BM_OWNED" "$BM_OWNED_SNAPSHOT" && cmp "$BM_RECORD" "$BM_RECORD_SNAPSHOT" && cmp "$BM_BEFORE" "$BM_AFTER"
