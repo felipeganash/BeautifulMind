@@ -1,0 +1,4 @@
+# Optional maximum preset: validate model availability before use.
+# Never overwrite conflicting keys automatically; apply only with explicit authorization.
+model = "gpt-5.6-sol"
+model_reasoning_effort = "xhigh"
