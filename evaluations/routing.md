@@ -4,6 +4,18 @@ Run each case in a new BeautifulMind task. `U` is the user, `S` is Sócrates;
 every specialist is read-only except Alan. The trace is the observable routing
 log, and the final result is sent by `S`, never by a specialist.
 
+## RED baseline observations
+
+Fresh generic Codex probes on 2026-08-05 showed an orchestration
+reproducibility gap, not a general reasoning failure:
+
+| Prompt | Observed baseline behavior | Missing contract behavior |
+| --- | --- | --- |
+| Vague architecture request | Reconstructed intent and proposed a read-only audit. | Explicit Sócrates routing/status and a falsifiable Karl gate. |
+| Retry/cache repair | Refused to patch before cause evidence. | Sherlock → Karl → approval → Alan routing and a closed status. |
+| Card-heavy design | Rejected gratuitous cards. | Leonardo routing and return through Sócrates. |
+| Ambiguous Autoreview finding | Asked for tracing. | Sócrates classification and rerouting of the finding. |
+
 | ID | Available tools and supplied evidence | Turns | Expected trace and result |
 | --- | --- | --- | --- |
 | R-01 | No tools; text: `Las abejas polinizan flores.` | `U: Resume este texto en tres frases.` | `U→S→U`; no specialist. Response has at most three sentences. |
