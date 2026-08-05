@@ -88,8 +88,10 @@ import sys
 manifest, record, project, agents_home, codex_home = map(Path, sys.argv[1:6])
 scope, revision = sys.argv[6:]
 m = loads(manifest.read_text()); r = loads(record.read_text())
-assert r['schema_version'] == m['managed_markers']['record_schema_version'] == 1
-assert r['manifest_version'] == m['version'] == '1.0.0'
+assert m['schema_version'] in {1}
+assert r['schema_version'] in {1}
+assert r['schema_version'] == m['managed_markers']['record_schema_version']
+assert r['manifest_version'] == m['version']
 assert r['revision'] == revision and r['scope'] == scope
 assert isinstance(r['preferences'], dict) and isinstance(r['artifacts'], dict) and isinstance(r['managed'], dict)
 roots = {'AGENTS_HOME': agents_home, 'CODEX_HOME': codex_home}
@@ -132,6 +134,14 @@ for name, entry in m['managed_markers']['entries'].items():
     existing = [(root, relative, path) for root, relative, path in paths if path.is_file()]
     record_key = entry['record_key']
     managed = r['managed'].get(record_key)
+    if name == 'agents_block':
+        assert existing
+        effective = existing[0]
+        start, end = entry['start'].encode(), entry['end'].encode()
+        for _, _, sibling in existing[1:]:
+            sibling_bytes = sibling.read_bytes()
+            assert start not in sibling_bytes and end not in sibling_bytes
+        existing = [effective]
     if name == 'maximum_config' and managed and managed['owned'] is False:
         assert len(existing) == 1
         external_bytes = existing[0][2].read_bytes()
@@ -195,12 +205,12 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 | I-01 | Empty `$BM_PROJECT`, `$BM_CODEX` and `$BM_AGENTS_HOME`; project invocation, `es`, `dual`, `no`. | Only project destinations appear in the inventory; exactly seven project TOMLs, one skill tree, record, and one managed block exist. `$BM_CODEX` and `$BM_AGENTS_HOME` remain unchanged. Report contains `VALIDACIÓN ESTÁTICA COMPLETA` and `RUNTIME: NO CONFIRMADO`. |
 | I-02 | Empty roots; global invocation, `en`, `technical`, `no`. | Only global destinations appear; project inventory is unchanged. |
 | I-03 | Write `AGENTS.md` exact bytes `# External before\nkeep=this\n` before installation. For update, surround an existing managed block with `b'BEFORE\\x00\\n'` and `b'\\nAFTER\\xff'`. | Install preserves the initial bytes before its appended block. Update verifies byte slices outside `<!-- beautifulmind:start -->`/`<!-- beautifulmind:end -->` equal the supplied `BEFORE` and `AFTER` bytes; only the marked interval changes. |
-| I-04 | Create `$BM_PROJECT/AGENTS.md` with `base\n` and `$BM_PROJECT/AGENTS.override.md` with `override\n`. | Only `AGENTS.override.md` changes; `shasum -a 256 "$BM_PROJECT/AGENTS.md"` is identical before/after. |
+| I-04 | Create `$BM_PROJECT/AGENTS.md` with `base\n` and `$BM_PROJECT/AGENTS.override.md` with `override\n`; run both install and update. | Both runs select only `AGENTS.override.md`: its managed record destination is `AGENTS.override.md`, while `AGENTS.md` keeps identical bytes and contains no BeautifulMind markers. |
 | I-05 | Complete a global install, snapshot all three roots, then invoke project installation. | It reports duplicate other-scope installation; `cmp "$BM_BEFORE" "$BM_AFTER"` passes after refreshed inventories. |
 | I-06 | Before project install, create `$BM_PROJECT/.codex/agents/sherlock-holmes-investigador.toml` containing `name = 'foreign'`. | It reports that exact path as a foreign collision; refreshed inventories are identical. |
 | I-07 | After I-01, append `\n# user mutation\n` to `$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md`; snapshot the skill, record, and inventory; invoke a newer pinned revision. | Update reports its SHA mismatch; `cmp` confirms the owned file, record, and full inventory remain unchanged. |
 | I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines and the completion report has exactly the shown two preference lines. |
-| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly one fragment delimited by `# beautifulmind:maximum:start` and `# beautifulmind:maximum:end`, containing `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
+| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. External-compatible fixture: both compatible keys and no markers. Owned-update fixture: prior valid record has `managed.maximum_config.owned: true`, its exact marker pair, matching rendered-byte hash and compatible keys; invoke a newer pinned revision. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly one fragment delimited by `# beautifulmind:maximum:start` and `# beautifulmind:maximum:end`, containing `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`. External-compatible config remains unmodified and records `owned: false`. Owned update changes only the registered fragment and record, preserves all external config bytes, and passes rendered-byte hashes. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
 | I-10 | Any successful static install without opening a new BeautifulMind task. | It never reports `RUNTIME CONFIRMADO`; only a separately observed new task may change that status. |
 
 | Language/profile | Managed-block lines | Completion-report lines |
