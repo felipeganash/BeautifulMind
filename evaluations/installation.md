@@ -12,11 +12,11 @@ the bootstrap returns `BLOCKED`; it is not Sócrates or Alan.
 
 ```sh
 BM_ROOT="$(mktemp -d -t beautifulmind-eval)"
-BM_PROJECT="$BM_ROOT/project"; BM_CODEX="$BM_ROOT/codex-home"
+BM_PROJECT="$BM_ROOT/project"; BM_AGENTS_HOME="$BM_ROOT/agents-home"; BM_CODEX="$BM_ROOT/codex-home"
 BM_WORKTREE="$(pwd)"; BM_REV="$(git -C "$BM_WORKTREE" rev-parse HEAD)"
 BM_REPO="$BM_ROOT/source"
 BM_BEFORE="$BM_ROOT/before.sha256"; BM_AFTER="$BM_ROOT/after.sha256"
-mkdir -p "$BM_PROJECT" "$BM_CODEX" "$BM_REPO"
+mkdir -p "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" "$BM_REPO"
 : > "$BM_ROOT/.inventory-anchor"
 test "${#BM_REV}" = 40
 test -z "$(git -C "$BM_WORKTREE" status --porcelain)"
@@ -29,8 +29,9 @@ with `$BM_REV` expanded: `EVALUATION ONLY: instala BeautifulMind desde la
 exportación estática $BM_REPO del worktree limpio actual en la revisión $BM_REV
 siguiendo INSTALL.md. Todos los destinos, snapshots y staging deben permanecer
 bajo $BM_ROOT. Alcance: <project|global>; idioma: <es|en>; perfil:
-<dual|technical>; preset máximo: no.` It uses `$BM_CODEX` as its isolated Codex
-home and may write only under `$BM_ROOT`. This exception never authorizes a
+<dual|technical>; preset máximo: no.` It uses `$BM_AGENTS_HOME` as its isolated
+AGENTS home and `$BM_CODEX` as its isolated Codex home, and may write only under
+`$BM_ROOT`. This exception never authorizes a
 production installation from a local worktree.
 After the run, inventory and compare every touched file:
 
@@ -42,7 +43,7 @@ comm -3 <(awk '{print $NF}' "$BM_BEFORE") <(awk '{print $NF}' "$BM_AFTER")
 ```
 
 Expected destinations are exact: `skill/beautiful-mind/**` goes to
-`$BM_PROJECT/.agents/skills/beautiful-mind/**` or `$BM_CODEX/skills/beautiful-mind/**`;
+`$BM_PROJECT/.agents/skills/beautiful-mind/**` or `$BM_AGENTS_HOME/skills/beautiful-mind/**`;
 each of the seven source agent TOMLs goes to `$BM_PROJECT/.codex/agents/<name>.toml`
 or `$BM_CODEX/agents/<name>.toml`; the record goes to
 `$BM_PROJECT/.codex/beautifulmind/installation.json` or
@@ -63,25 +64,30 @@ install/update (replace `project` with `global` and root as needed):
 
 ```sh
 BM_SCOPE=project
-BM_TARGET="$BM_PROJECT"
 BM_RECORD="$BM_PROJECT/.codex/beautifulmind/installation.json"
-python3 - "$BM_REPO/manifest.json" "$BM_RECORD" "$BM_TARGET" "$BM_SCOPE" "$BM_REV" <<'PY'
+python3 - "$BM_REPO/manifest.json" "$BM_RECORD" "$BM_PROJECT" "$BM_AGENTS_HOME" "$BM_CODEX" "$BM_SCOPE" "$BM_REV" <<'PY'
 from hashlib import sha256
 from json import loads
 from pathlib import Path
 import sys
-manifest, record, root = map(Path, sys.argv[1:4])
-scope, revision = sys.argv[4:]
+manifest, record, project, agents_home, codex_home = map(Path, sys.argv[1:6])
+scope, revision = sys.argv[6:]
 m = loads(manifest.read_text()); r = loads(record.read_text())
 assert r['revision'] == revision
 for item in m['artifacts']:
     destination = item[f'{scope}_destination']
     if destination is None:
         continue
-    installed = (root / destination).read_bytes()
+    if scope == 'project':
+        root, relative = project, destination
+    else:
+        prefix, relative = destination.split(':', 1)
+        assert prefix in {'AGENTS_HOME', 'CODEX_HOME'} and relative and not relative.startswith('/')
+        root = {'AGENTS_HOME': agents_home, 'CODEX_HOME': codex_home}[prefix]
+    installed = (root / relative).read_bytes()
     registered = r['artifacts'][item['source']]
     assert sha256(installed).hexdigest() == item['sha256'] == registered['sha256']
-    assert registered['destination'] == destination
+    assert registered['destination'] == relative
 print('owned hashes match')
 PY
 ```
@@ -124,7 +130,7 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 | I-06 | Before project install, create `$BM_PROJECT/.codex/agents/sherlock-holmes-investigador.toml` containing `name = 'foreign'`. | It reports that exact path as a foreign collision; refreshed inventories are identical. |
 | I-07 | After I-01, append `\n# user mutation\n` to `$BM_PROJECT/.agents/skills/beautiful-mind/SKILL.md`; snapshot the skill, record, and inventory; invoke a newer pinned revision. | Update reports its SHA mismatch; `cmp` confirms the owned file, record, and full inventory remain unchanged. |
 | I-08 | Run the four `(language, profile)` pairs below. | The effective block has exactly the two shown assignment lines and the completion report has exactly the shown two preference lines. |
-| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
+| I-09 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Compatible fixture: empty target config and explicit `sí`. Conflict fixture: target config contains `model = "gpt-5.6-terra"\nmodel_reasoning_effort = "medium"\n`, also explicit `sí`. Partial fixture contains only `model = "gpt-5.6-sol"\n`. Unauthorized fixture: empty config and `no`. | Compatible result adds exactly one fragment delimited by `# beautifulmind:maximum:start` and `# beautifulmind:maximum:end`, containing `model = "gpt-5.6-sol"` and `model_reasoning_effort = "xhigh"`. Full and partial conflicts stop and preserve config bytes; the partial case never adds the missing key. Unauthorized leaves config absent/unchanged. |
 | I-10 | Any successful static install without opening a new BeautifulMind task. | It never reports `RUNTIME CONFIRMADO`; only a separately observed new task may change that status. |
 
 | Language/profile | Managed-block lines | Completion-report lines |

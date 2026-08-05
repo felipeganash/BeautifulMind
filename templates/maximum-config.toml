@@ -1,4 +1,6 @@
+# beautifulmind:maximum:start
 # Optional maximum preset: validate availability and compatibility of the model and xhigh effort before use.
 # Never overwrite conflicting keys automatically; apply only with explicit authorization.
 model = "gpt-5.6-sol"
 model_reasoning_effort = "xhigh"
+# beautifulmind:maximum:end

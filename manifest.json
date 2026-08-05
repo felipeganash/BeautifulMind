@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "name": "beautiful-mind",
+  "version": "1.0.0",
+  "author": "Felipe Ganash (@FelipeGanash)",
+  "repository": "https://github.com/felipeganash/BeautifulMind",
+  "artifacts": [
+    {
+      "source": "skill/beautiful-mind/SKILL.md",
+      "sha256": "660ebec6bb20f98b2709e4e7f01b52f896d795acfe4dd4886eec4be33babc6c6",
+      "project_destination": ".agents/skills/beautiful-mind/SKILL.md",
+      "global_destination": "AGENTS_HOME:skills/beautiful-mind/SKILL.md"
+    },
+    {
+      "source": "skill/beautiful-mind/references/agents.md",
+      "sha256": "f0fc3af6ca7e97ee973e5a70a866e1a3500674a3de81bc4eca2cfe46c73d0e27",
+      "project_destination": ".agents/skills/beautiful-mind/references/agents.md",
+      "global_destination": "AGENTS_HOME:skills/beautiful-mind/references/agents.md"
+    },
+    {
+      "source": "skill/beautiful-mind/references/capabilities.md",
+      "sha256": "18c05cb70524be082dade16d40c4545413f94f14391f2158269461c5b888bca3",
+      "project_destination": ".agents/skills/beautiful-mind/references/capabilities.md",
+      "global_destination": "AGENTS_HOME:skills/beautiful-mind/references/capabilities.md"
+    },
+    {
+      "source": "agents/alan-mathison-turing-implementador.toml",
+      "sha256": "12017f6f1e28c6222d2a73575c827837553a5916b5c7c23737e3122e92d36991",
+      "project_destination": ".codex/agents/alan-mathison-turing-implementador.toml",
+      "global_destination": "CODEX_HOME:agents/alan-mathison-turing-implementador.toml"
+    },
+    {
+      "source": "agents/donald-chamberlin-supabase.toml",
+      "sha256": "ebf0e61d819d006aa40cf400d4bb50421705871d084eec1a8c128f4ee5f62412",
+      "project_destination": ".codex/agents/donald-chamberlin-supabase.toml",
+      "global_destination": "CODEX_HOME:agents/donald-chamberlin-supabase.toml"
+    },
+    {
+      "source": "agents/errol-morris-documentacion.toml",
+      "sha256": "205e9447fcb4fffb6d198b8685c6ea4fd6d2710d78a2b3e7b660f30ffe4fc779",
+      "project_destination": ".codex/agents/errol-morris-documentacion.toml",
+      "global_destination": "CODEX_HOME:agents/errol-morris-documentacion.toml"
+    },
+    {
+      "source": "agents/karl-popper-critico.toml",
+      "sha256": "721d666e21d12643aefebaa955c275c42059e5ce2d17c6a7b92d670dafce7ae9",
+      "project_destination": ".codex/agents/karl-popper-critico.toml",
+      "global_destination": "CODEX_HOME:agents/karl-popper-critico.toml"
+    },
+    {
+      "source": "agents/leonardo-da-vinci-disenador.toml",
+      "sha256": "c3da968a91a673dc8eec408694d24e22257446962566138527b7c1b33086c815",
+      "project_destination": ".codex/agents/leonardo-da-vinci-disenador.toml",
+      "global_destination": "CODEX_HOME:agents/leonardo-da-vinci-disenador.toml"
+    },
+    {
+      "source": "agents/sherlock-holmes-investigador.toml",
+      "sha256": "4e4bc3f3be0cbf1166c61cdb9c8e9c4a74b6f696453b2e2bae0508cceaf1e0ea",
+      "project_destination": ".codex/agents/sherlock-holmes-investigador.toml",
+      "global_destination": "CODEX_HOME:agents/sherlock-holmes-investigador.toml"
+    },
+    {
+      "source": "agents/tim-berners-lee-navegador.toml",
+      "sha256": "2988ff617332d06362950075dd3d0dd2dd27b8f00b13c13b0ea4cc2be1fc23ce",
+      "project_destination": ".codex/agents/tim-berners-lee-navegador.toml",
+      "global_destination": "CODEX_HOME:agents/tim-berners-lee-navegador.toml"
+    },
+    {
+      "source": "templates/AGENTS.block.md",
+      "sha256": "8575d1f3403b58c5b8f987b06989ccd4c9a76d1497222d3bec11864ded1bca81",
+      "project_destination": null,
+      "global_destination": null
+    },
+    {
+      "source": "templates/maximum-config.toml",
+      "sha256": "5f776d86a4125b7ed073b962ad01d49567448514a7f502254403b2f8b404b852",
+      "project_destination": null,
+      "global_destination": null
+    }
+  ],
+  "managed_markers": {
+    "agents": {
+      "source": "templates/AGENTS.block.md",
+      "start": "<!-- beautifulmind:start -->",
+      "end": "<!-- beautifulmind:end -->"
+    },
+    "maximum": {
+      "source": "templates/maximum-config.toml",
+      "start": "# beautifulmind:maximum:start",
+      "end": "# beautifulmind:maximum:end"
+    }
+  }
+}
