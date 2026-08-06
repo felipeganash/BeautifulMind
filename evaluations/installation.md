@@ -259,6 +259,7 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 | I-13 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Begin with a valid owned maximum fragment and answer `sí` then `no` on update. Repeat with an external-compatible `owned: false` record. | Owned opt-out snapshots config and record, removes exactly the registered interval including its LF, reparses the remaining config, keeps an empty config file, removes `managed.maximum_config`, and writes `maximum_preset: false`. External opt-out changes only the record: it drops the observational entry, leaves config byte-identical, and reports that the external compatible configuration remains effective but unmanaged. Any hash/marker conflict is `BLOCKED`. |
 
 Run these isolated assertions as the acceptance checks for I-11 through I-13. They do not invoke an installer or use a user, project, or global path.
+I-12 and I-13 require `BM_TOML_PYTHON` to name Python 3.11+ (or another interpreter that provides `tomllib`); a missing parser reports `BLOCKED` and exits nonzero.
 
 ```sh
 python3 - <<'PY'
@@ -293,18 +294,25 @@ try:
     import tomllib
 except ImportError:
     print('BLOCKED: TOML parser unavailable for I-12 maximum fixture')
-    raise SystemExit(0)
+    raise SystemExit(1)
+from hashlib import sha256
 from pathlib import Path
 
 fragment = Path('templates/maximum-config.toml').read_bytes()
-original = b'\xef\xbb\xbf[mcp_servers.example]\ncommand = "example"\n'
-offset = 3 if original.startswith(b'\xef\xbb\xbf') else 0
-written = original[:offset] + fragment + original[offset:]
+start, end = b'# beautifulmind:maximum:start', b'# beautifulmind:maximum:end'
+table = b'[mcp_servers.example]\ncommand = "example"\n'
+original = b'\xef\xbb\xbf' + table + fragment
+begin = original.index(start); finish = original.index(end, begin) + len(end) + 1
+assert original[begin:finish] == fragment and sha256(original[begin:finish]).hexdigest() == sha256(fragment).hexdigest()
+external = original[:begin] + original[finish:]
+offset = 3 if external.startswith(b'\xef\xbb\xbf') else 0
+written = external[:offset] + original[begin:finish] + external[offset:]
 parsed = tomllib.loads((written[3:] if written.startswith(b'\xef\xbb\xbf') else written).decode('utf-8'))
-assert written[:3] == b'\xef\xbb\xbf' and written[3 + len(fragment):] == original[3:]
+assert written.count(start) == written.count(end) == 1
+assert written[:3] == b'\xef\xbb\xbf' and written[3 + len(fragment):] == table
 assert parsed['model'] == 'gpt-5.6-sol' and parsed['model_reasoning_effort'] == 'xhigh'
 assert parsed['mcp_servers']['example']['command'] == 'example'
-print('I-12 inserts before tables and parses BOM-aware root keys')
+print('I-12 relocates the exact owned fragment before a BOM-aware table and parses root keys')
 PY
 ```
 
@@ -317,22 +325,25 @@ try:
     import tomllib
 except ImportError:
     print('BLOCKED: TOML parser unavailable for I-13 maximum fixture')
-    raise SystemExit(0)
+    raise SystemExit(1)
+from pathlib import Path
 
-start, end = b'# beautifulmind:maximum:start', b'# beautifulmind:maximum:end\n'
-owned = start + b'\nmodel = "gpt-5.6-sol"\n' + end
-config, record = owned, {'managed': {'maximum_config': {'owned': True}}, 'preferences': {'maximum_preset': True}}
+fragment = Path('templates/maximum-config.toml').read_bytes()
+start, end = b'# beautifulmind:maximum:start', b'# beautifulmind:maximum:end'
+config, record = fragment, {'managed': {'maximum_config': {'owned': True}}, 'preferences': {'maximum_preset': True}}
 begin = config.index(start); finish = config.index(end, begin) + len(end)
+finish += 1
 registered = sha256(config[begin:finish]).hexdigest()
-assert registered == sha256(owned).hexdigest()
-config = config[:begin] + config[finish:]; record['managed'].pop('maximum_config'); record['preferences']['maximum_preset'] = False
-assert tomllib.loads(config.decode('utf-8')) == {} and record == {'managed': {}, 'preferences': {'maximum_preset': False}}
-external = b'model = "gpt-5.6-sol"\nmodel_reasoning_effort = "xhigh"\n'; before = deepcopy(external)
+assert config[begin:finish] == fragment and registered == sha256(fragment).hexdigest()
+remainder = config[:begin] + config[finish:]; record['managed'].pop('maximum_config'); record['preferences']['maximum_preset'] = False
+assert remainder == b'' and tomllib.loads(remainder.decode('utf-8')) == {}
+external = b'\xef\xbb\xbfmodel = "gpt-5.6-sol"\nmodel_reasoning_effort = "xhigh"\n'; before = deepcopy(external)
 record = {'managed': {'maximum_config': {'owned': False}}, 'preferences': {'maximum_preset': True}}
 record['managed'].pop('maximum_config'); record['preferences']['maximum_preset'] = False
-assert external == before and tomllib.loads(external.decode('utf-8'))['model'] == 'gpt-5.6-sol'
+parsed = tomllib.loads((external[3:] if external.startswith(b'\xef\xbb\xbf') else external).decode('utf-8'))
+assert external == before and parsed['model'] == 'gpt-5.6-sol'
 assert record == {'managed': {}, 'preferences': {'maximum_preset': False}}
-print('I-13 verifies the owned hash, reparses the empty remainder, and leaves external config unchanged')
+print('I-13 removes the exact template hash, reparses empty/external bytes, and preserves owned:false config')
 PY
 ```
 
