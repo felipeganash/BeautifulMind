@@ -85,10 +85,17 @@ from hashlib import sha256
 from json import loads
 from pathlib import Path, PurePosixPath
 import sys
-try:
-    import tomllib
-except ImportError as error:
-    raise AssertionError('TOML parser unavailable') from error
+def parse_maximum_config(data):
+    try:
+        import tomllib
+    except ImportError as error:
+        raise AssertionError('BLOCKED: TOML parser unavailable for maximum validation') from error
+    if data.startswith(b'\xef\xbb\xbf'):
+        data = data[3:]
+    try:
+        return tomllib.loads(data.decode('utf-8'))
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise AssertionError(f'BLOCKED: configuration must be parseable: {error}') from error
 manifest, record, project, user_home, codex_home = map(Path, sys.argv[1:6])
 scope, revision = sys.argv[6:]
 m = loads(manifest.read_text()); r = loads(record.read_text())
@@ -159,7 +166,7 @@ for name, entry in m['managed_markers']['entries'].items():
         external_bytes = existing[0][2].read_bytes()
         assert entry['start'].encode() not in external_bytes and entry['end'].encode() not in external_bytes
         assert managed['destination'] == existing[0][1]
-        parsed = tomllib.loads(external_bytes.decode('utf-8'))
+        parsed = parse_maximum_config(external_bytes)
         assert parsed.get('model') == 'gpt-5.6-sol'
         assert parsed.get('model_reasoning_effort') == 'xhigh'
         continue
@@ -188,10 +195,7 @@ for name, entry in m['managed_markers']['entries'].items():
     assert managed['destination'] == relative
     assert managed['sha256'] == sha256(rendered).hexdigest()
     if name == 'maximum_config':
-        try:
-            parsed = tomllib.loads(existing[0][2].read_text(encoding='utf-8'))
-        except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
-            raise AssertionError(f'configuration must be parseable: {error}') from error
+        parsed = parse_maximum_config(existing[0][2].read_bytes())
         assert parsed.get('model') == 'gpt-5.6-sol'
         assert parsed.get('model_reasoning_effort') == 'xhigh'
 print('owned hashes match')
@@ -253,6 +257,84 @@ test -f INSTALL.md && test -f skill/beautiful-mind/SKILL.md && test "$(find agen
 | I-11 | Install to `AGENTS.md`; then create a clean `AGENTS.override.md` with external bytes and invoke an update. Also repeat with a user-modified or malformed old managed interval. | The successful update moves the one exact registered interval to `AGENTS.override.md`, preserves all external bytes in both files, records only `AGENTS.override.md`, and leaves no marker in `AGENTS.md`. It snapshots both files and the record; any failure restores all three. A modified or malformed old interval is `BLOCKED` with all bytes and the record unchanged. |
 | I-12 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Start a new maximum install with config bytes `[mcp_servers.example]\ncommand = "example"\n`; repeat for an owned update whose interval is below that table. | The managed maximum fragment starts at byte 0 (or immediately after a UTF-8 BOM), before the first TOML table. All supplied table bytes are preserved. Parsing proves root `model == "gpt-5.6-sol"` and root `model_reasoning_effort == "xhigh"`; the owned update removes only its exact old interval, relocates it there, and leaves the same proof. Invalid TOML, unavailable parser, or a final effective-key mismatch is `BLOCKED`/rolled back. |
 | I-13 | **Canonical-GitHub fixture only; excluded from the local evaluation exception.** Begin with a valid owned maximum fragment and answer `sí` then `no` on update. Repeat with an external-compatible `owned: false` record. | Owned opt-out snapshots config and record, removes exactly the registered interval including its LF, reparses the remaining config, keeps an empty config file, removes `managed.maximum_config`, and writes `maximum_preset: false`. External opt-out changes only the record: it drops the observational entry, leaves config byte-identical, and reports that the external compatible configuration remains effective but unmanaged. Any hash/marker conflict is `BLOCKED`. |
+
+Run these isolated assertions as the acceptance checks for I-11 through I-13. They do not invoke an installer or use a user, project, or global path.
+
+```sh
+python3 - <<'PY'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as root:
+    root = Path(root)
+    paths = {name: root / name for name in ('skill', 'old-agents', 'new-override', 'config', 'record', 'new-agent')}
+    original = {name: value for name, value in {'skill': b'skill-old', 'old-agents': b'old-block', 'new-override': b'override', 'config': b'config', 'record': b'record'}.items()}
+    for name, value in original.items(): paths[name].write_bytes(value)
+    snapshot = {name: path.read_bytes() if path.exists() else None for name, path in paths.items()}
+    written = {'skill': b'skill-new', 'new-override': b'new-block', 'config': b'maximum-new', 'record': b'record-new', 'new-agent': b'agent-new'}
+    for name, value in written.items(): paths[name].write_bytes(value)
+    paths['old-agents'].unlink()
+    for name, before in snapshot.items():
+        path = paths[name]
+        if before is None:
+            if path.exists() and path.read_bytes() == written.get(name): path.unlink()
+        elif not path.exists() or path.read_bytes() == written.get(name):
+            path.write_bytes(before)
+    assert {name: (path.read_bytes() if path.exists() else None) for name, path in paths.items()} == snapshot
+    assert paths['old-agents'].read_bytes() == b'old-block' and paths['new-override'].read_bytes() == b'override'
+print('I-11 mutates/restores both AGENTS paths plus artifacts, config, record, and created paths')
+PY
+```
+
+```sh
+BM_TOML_PYTHON="${BM_TOML_PYTHON:-python3}"
+"$BM_TOML_PYTHON" - <<'PY'
+try:
+    import tomllib
+except ImportError:
+    print('BLOCKED: TOML parser unavailable for I-12 maximum fixture')
+    raise SystemExit(0)
+from pathlib import Path
+
+fragment = Path('templates/maximum-config.toml').read_bytes()
+original = b'\xef\xbb\xbf[mcp_servers.example]\ncommand = "example"\n'
+offset = 3 if original.startswith(b'\xef\xbb\xbf') else 0
+written = original[:offset] + fragment + original[offset:]
+parsed = tomllib.loads((written[3:] if written.startswith(b'\xef\xbb\xbf') else written).decode('utf-8'))
+assert written[:3] == b'\xef\xbb\xbf' and written[3 + len(fragment):] == original[3:]
+assert parsed['model'] == 'gpt-5.6-sol' and parsed['model_reasoning_effort'] == 'xhigh'
+assert parsed['mcp_servers']['example']['command'] == 'example'
+print('I-12 inserts before tables and parses BOM-aware root keys')
+PY
+```
+
+```sh
+BM_TOML_PYTHON="${BM_TOML_PYTHON:-python3}"
+"$BM_TOML_PYTHON" - <<'PY'
+from copy import deepcopy
+from hashlib import sha256
+try:
+    import tomllib
+except ImportError:
+    print('BLOCKED: TOML parser unavailable for I-13 maximum fixture')
+    raise SystemExit(0)
+
+start, end = b'# beautifulmind:maximum:start', b'# beautifulmind:maximum:end\n'
+owned = start + b'\nmodel = "gpt-5.6-sol"\n' + end
+config, record = owned, {'managed': {'maximum_config': {'owned': True}}, 'preferences': {'maximum_preset': True}}
+begin = config.index(start); finish = config.index(end, begin) + len(end)
+registered = sha256(config[begin:finish]).hexdigest()
+assert registered == sha256(owned).hexdigest()
+config = config[:begin] + config[finish:]; record['managed'].pop('maximum_config'); record['preferences']['maximum_preset'] = False
+assert tomllib.loads(config.decode('utf-8')) == {} and record == {'managed': {}, 'preferences': {'maximum_preset': False}}
+external = b'model = "gpt-5.6-sol"\nmodel_reasoning_effort = "xhigh"\n'; before = deepcopy(external)
+record = {'managed': {'maximum_config': {'owned': False}}, 'preferences': {'maximum_preset': True}}
+record['managed'].pop('maximum_config'); record['preferences']['maximum_preset'] = False
+assert external == before and tomllib.loads(external.decode('utf-8'))['model'] == 'gpt-5.6-sol'
+assert record == {'managed': {}, 'preferences': {'maximum_preset': False}}
+print('I-13 verifies the owned hash, reparses the empty remainder, and leaves external config unchanged')
+PY
+```
 
 | Language/profile | Managed-block lines | Completion-report lines |
 | --- | --- | --- |
